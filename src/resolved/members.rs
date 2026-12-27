@@ -615,6 +615,13 @@ pub struct Method<'a> {
     pub no_inlining: bool,
     /// Specifies that compilers should not directly optimize this method when generating code.
     pub no_optimization: bool,
+    /// Indicates a runtime-async method (`MethodImplAttributes.Async`, 0x2000): the signature returns
+    /// `Task`, `Task<T>`, `ValueTask` or `ValueTask<T>`, while the body returns nothing or the bare `T`
+    /// and awaits through `System.Runtime.CompilerServices.AsyncHelpers`.
+    /// (`async` is a reserved word in Rust, hence the longer name for the field.)
+    ///
+    /// The flag is not part of ECMA-335 6th edition; it comes from the .NET runtime-async augment to II.23.1.11.
+    pub runtime_async: bool,
 }
 name_display!(Method<'_>);
 impl ResolvedDebug for Method<'_> {
@@ -696,6 +703,7 @@ impl<'a> Method<'a> {
             synchronized: false,
             no_inlining: false,
             no_optimization: false,
+            runtime_async: false,
         }
     }
 

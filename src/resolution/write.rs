@@ -878,7 +878,8 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
                         internal_call => 0x1000,
                         synchronized => 0x0020,
                         no_inlining => 0x0008,
-                        no_optimization => 0x0040);
+                        no_optimization => 0x0040,
+                        runtime_async => 0x2000);
                     mask |= match m.body_format {
                         BodyFormat::IL => 0x0,
                         BodyFormat::Native => 0x1,
