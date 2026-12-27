@@ -9,6 +9,24 @@ While the crate is pre-1.0, the public API may change between minor versions.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-27
+
+### Added
+
+- `Method::runtime_async` reads and writes the `MethodImplAttributes.Async`
+  implementation flag (0x2000) that .NET 11 sets on runtime-async methods.
+  Earlier versions dropped the bit on read and could not emit it, so a
+  read-and-rewrite of such an assembly turned its methods into ordinary ones
+  with a mismatched body. `Method::new` and `Method::constructor` leave the flag clear.
+
+### Compatibility
+
+- **Source breaking:** `Method` has a new public field, so code that builds one
+  with a struct literal must add `runtime_async: false`. Code that uses
+  `Method::new`, `Method::constructor` or functional update syntax is unaffected.
+
+## [0.5.1] - 2026-11-15
+
 ### Added
 
 - `Instruction::CallConstrainedTail` represents `constrained.` and `tail.` on
@@ -23,7 +41,7 @@ While the crate is pre-1.0, the public API may change between minor versions.
 - Encode oversized and mixed exception sections correctly and read handler ends
   at code size. Correct the `callvirt` `no.` null-check bit.
 
-### Compatibility for a possible 0.5.1
+### Compatibility
 
 - **Source breaking:** exhaustive matches on the public resolved and binary IL
   enums must handle `CallConstrainedTail`, `ConstrainedTailCall`, and
@@ -133,7 +151,9 @@ resolved field types and input lifetimes are unchanged. See the
   above. See the migration guide in the `DLLError` documentation for the mapping
   from the old variants. Code that only stringifies errors needs no changes.
 
-[Unreleased]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nickbclifford/dotnetdll/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/nickbclifford/dotnetdll/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/nickbclifford/dotnetdll/compare/v0.3.0...v0.3.1

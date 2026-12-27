@@ -21,7 +21,7 @@ Run the self-contained checks on Rust 1.85.1:
 ```bash
 cargo +1.85.1 fmt --all -- --check
 cargo +1.85.1 check --workspace --all-targets --all-features --locked
-cargo +1.85.1 test --locked --test owned_heap_values --test deferred_method_bodies --test constrained_tail
+cargo +1.85.1 test --locked --test owned_heap_values --test deferred_method_bodies --test constrained_tail --test runtime_async
 cargo +1.85.1 test --doc --locked
 cargo +1.85.1 doc --no-deps --all-features --locked
 ```
