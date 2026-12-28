@@ -1121,6 +1121,8 @@ fn decode_methods<'a>(
                     synchronized: check_bitmask!(m.impl_flags, 0x20),
                     no_inlining: check_bitmask!(m.impl_flags, 0x8),
                     no_optimization: check_bitmask!(m.impl_flags, 0x40),
+                    aggressive_inlining: check_bitmask!(m.impl_flags, 0x100),
+                    aggressive_optimization: check_bitmask!(m.impl_flags, 0x200),
                     runtime_async: check_bitmask!(m.impl_flags, 0x2000),
                 });
 

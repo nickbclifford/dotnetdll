@@ -22,6 +22,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `body::Method::decoded_offsets` holds the byte offset of each instruction in a
   body read from an image, as a new `body::InstructionOffsets`. It is `None` for
   a body built in memory. The writer ignores it and lays out its own offsets.
+- `Method::aggressive_inlining` (0x0100) and `Method::aggressive_optimization` (0x0200)
+  read and write the implementation flags that .NET defines in addition to ECMA-335.
+  They used to be lost when an assembly was read and written back.
 
 ### Changed
 
@@ -39,6 +42,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   type of a fixed size or a type in the same module with an explicit `class_size`, as C#
   emits for array and span data. It used to hold everything up to the end of the section, so
   each read and rewrite made the file larger.
+- **Breaking:** `Method` has two new public fields. Struct literals must add
+  `aggressive_inlining: false` and `aggressive_optimization: false`.
 
 ### Fixed
 

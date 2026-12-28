@@ -149,6 +149,32 @@ The offsets do not follow edits. Set the field to `None` after changing
 `instructions`. The writer ignores it and lays out its own offsets, which can differ
 even for an unedited body because it chooses between short and long encodings itself.
 
+## New fields for metadata flags
+
+These flags used to be dropped when an assembly was read, and so were missing when it
+was written back. They now have public fields:
+
+| Type | New field | Value that keeps the old behavior |
+| --- | --- | --- |
+| `Method` | `aggressive_inlining`, `aggressive_optimization` | `false` |
+
+The constructors and `Default` set those values. Code that builds one of
+these types with a struct literal that lists every field must add them:
+
+```rust
+// Before
+let method = Method { no_optimization: false, runtime_async: false, /* ... */ };
+
+// After
+let method = Method {
+    no_optimization: false,
+    aggressive_inlining: false,
+    aggressive_optimization: false,
+    runtime_async: false,
+    /* ... */
+};
+```
+
 ## Sealed heap traits
 
 `binary::heap::Reader` and `binary::heap::Writer` can no longer be implemented

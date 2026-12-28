@@ -619,6 +619,15 @@ pub struct Method<'a> {
     pub no_inlining: bool,
     /// Specifies that compilers should not directly optimize this method when generating code.
     pub no_optimization: bool,
+    /// Asks the runtime to inline this method where it can (`MethodImplAttributes.AggressiveInlining`, 0x0100).
+    ///
+    /// Not part of ECMA-335 6th edition; the value comes from the .NET runtime.
+    pub aggressive_inlining: bool,
+    /// Asks the runtime to compile this method with full optimization from the first call, without tiering
+    /// (`MethodImplAttributes.AggressiveOptimization`, 0x0200).
+    ///
+    /// Not part of ECMA-335 6th edition; the value comes from the .NET runtime.
+    pub aggressive_optimization: bool,
     /// Indicates a runtime-async method (`MethodImplAttributes.Async`, 0x2000): the signature returns
     /// `Task`, `Task<T>`, `ValueTask` or `ValueTask<T>`, while the body returns nothing or the bare `T`
     /// and awaits through `System.Runtime.CompilerServices.AsyncHelpers`.
@@ -707,6 +716,8 @@ impl<'a> Method<'a> {
             synchronized: false,
             no_inlining: false,
             no_optimization: false,
+            aggressive_inlining: false,
+            aggressive_optimization: false,
             runtime_async: false,
         }
     }

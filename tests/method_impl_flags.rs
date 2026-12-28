@@ -53,6 +53,43 @@ fn body_management_matches_the_raw_flag() {
     assert_eq!(raw_impl_flags(&rewritten), expected);
 }
 
+#[test]
+fn every_flag_survives_a_read_and_rewrite() {
+    // A made-up combination that is easy to find in the image.
+    const PLACEHOLDER: u16 = 0x3008;
+    let mut res = Resolution::new(Module::new("impl-flags.dll"));
+    let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+    let mut method = Method::new(Accessibility::Public, msig! { static void () }, "Subject", None);
+    (method.no_inlining, method.internal_call, method.runtime_async) = (true, true, true);
+    res.push_method(owner, method);
+    let bytes = res.write(WriteOptions::default()).unwrap();
+
+    // The start of the only MethodDef row: no RVA, then the implementation flags.
+    let row = |flags: u16| [[0; 4].as_slice(), &flags.to_le_bytes()].concat();
+    let rows: Vec<_> = (0..bytes.len())
+        .filter(|&i| bytes[i..].starts_with(&row(PLACEHOLDER)))
+        .collect();
+    let [at] = rows[..] else { panic!("{rows:?}") };
+
+    let mut lost = vec![];
+    for flags in [
+        // Native, Runtime, Unmanaged, NoInlining, ForwardRef, Synchronized, NoOptimization, PreserveSig
+        0x0001, 0x0003, 0x0004, 0x0008, 0x0010, 0x0020, 0x0040, 0x0080,
+        // AggressiveInlining, AggressiveOptimization, InternalCall, Async
+        0x0100, 0x0200, 0x1000, 0x2000, // Everything together
+        0x33FF,
+    ] {
+        let mut bytes = bytes.clone();
+        bytes[at..at + 6].copy_from_slice(&row(flags));
+        let parsed = Resolution::parse(&bytes, ReadOptions::new()).unwrap();
+        let rewritten = raw_impl_flags(&parsed.write(WriteOptions::default()).unwrap());
+        if rewritten[0].1 != flags {
+            lost.push(format!("{flags:#06x} became {:#06x}", rewritten[0].1));
+        }
+    }
+    assert!(lost.is_empty(), "{lost:?}");
+}
+
 /// Reads a compiled program and writes it back without touching the `Resolution`.
 #[test]
 fn compiled_assembly_executes_after_an_unchanged_rewrite_when_dotnet_is_available() {
