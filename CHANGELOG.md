@@ -120,6 +120,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `MarshalSpec::Array` is written with the `NATIVE_TYPE_ARRAY` tag (0x2A) that ECMA-335
   II.23.4 requires. Without it, the descriptor could not be read back, or was read as its
   element type.
+- Reading a type whose layout flags are 0x18 returns `ValidityError::BadFlags` instead of
+  panicking. ECMA-335 does not define the value, and .NET 11 uses it for extended layouts, which
+  dotnetdll cannot represent yet.
 
 ## [0.5.2] - 2026-12-27
 

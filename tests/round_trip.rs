@@ -408,3 +408,16 @@ fn packing_size_survives_a_read_and_rewrite() {
         assert_eq!((row.packing_size, row.class_size), (2, 0x1234));
     }
 }
+
+#[test]
+fn unknown_type_layouts_are_errors() {
+    let (mut res, _) = module();
+    let mut ty = TypeDefinition::new(None, "Subject");
+    ty.flags.layout = Layout::Sequential(None);
+    res.push_type_definition(ty);
+    let bytes = res.write(WriteOptions::default()).unwrap();
+    let flags = tables(&bytes).type_def[1].flags;
+    let bytes = patch(&bytes, &flags.to_le_bytes(), &(flags | 0x18).to_le_bytes());
+    let error = Resolution::parse(&bytes, ReadOptions::new()).unwrap_err();
+    assert!(error.to_string().contains("type layout"), "{error}");
+}

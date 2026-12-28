@@ -517,9 +517,6 @@ fn decode_assembly_refs<'a>(
     refs.into_iter().collect::<Result<Vec<_>>>()
 }
 
-/// # Panics
-/// Panics only if the crate's own layout-flag masking logic becomes inconsistent with the
-/// handled layout values (internal invariant).
 fn decode_type_definitions<'a>(
     tables: &metadata::table::Tables,
     strings: &RetainedHeap<StringsReader<'a>>,
@@ -553,11 +550,8 @@ fn decode_type_definitions<'a>(
                             packing_size: l.packing_size as usize,
                             class_size: l.class_size as usize,
                         })),
-                        _ => {
-                            // Invariant: `layout_flags` is masked by `t.flags & 0x18` above.
-                            debug_assert!(false, "unreachable type layout flags outside 0x00/0x08/0x10");
-                            unreachable!()
-                        }
+                        // ECMA-335 does not define 0x18. .NET 11 uses it for `ExtendedLayoutAttribute`.
+                        bad => dll_bail!(validity_bad_flags("type layout", bad)),
                     }
                 },
             ),
