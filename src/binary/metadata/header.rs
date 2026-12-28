@@ -91,7 +91,9 @@ impl TryFromCtx<'_> for Header {
 
         // NOTE: this would be easy to parallelize and is the main read bottleneck
         for (kind, size) in pairs {
-            tables_kind_reserve!(tables, kind, size as usize);
+            // The smallest rows are a single two-byte index.
+            let available = (from.len() - *offset) / 2;
+            tables_kind_reserve!(tables, kind, available.min(size as usize));
             for _ in 0..size {
                 tables_kind_push!(tables, kind, from.gread_with(offset, ctx)?);
             }

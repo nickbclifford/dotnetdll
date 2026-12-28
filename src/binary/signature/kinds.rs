@@ -551,7 +551,7 @@ impl TryFromCtx<'_> for PropertySig {
 
         let property_type = from.gread(offset)?;
 
-        let mut params = Vec::with_capacity(param_count as usize);
+        let mut params = Vec::with_capacity((param_count as usize).min(from.len().saturating_sub(*offset)));
         for _ in 0..param_count {
             params.push(from.gread(offset)?);
         }
@@ -638,7 +638,7 @@ impl TryFromCtx<'_> for LocalVarSig {
 
         let compressed::Unsigned(var_count) = from.gread(offset)?;
 
-        let mut vars = Vec::with_capacity(var_count as usize);
+        let mut vars = Vec::with_capacity((var_count as usize).min(from.len().saturating_sub(*offset)));
         for _ in 0..var_count {
             vars.push(if from.get(*offset) == Some(&ELEMENT_TYPE_TYPEDBYREF) {
                 *offset += 1;
@@ -743,7 +743,7 @@ impl TryFromCtx<'_> for MethodSpec {
 
         let compressed::Unsigned(type_count) = from.gread(offset)?;
 
-        let mut types = Vec::with_capacity(type_count as usize);
+        let mut types = Vec::with_capacity((type_count as usize).min(from.len().saturating_sub(*offset)));
         for _ in 0..type_count {
             types.push(from.gread(offset).map_err(dll_to_scroll)?);
         }

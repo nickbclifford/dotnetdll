@@ -145,6 +145,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   malformed count could request up to 16 GiB. This fix is in `dotnetdll-macros` too.
 - Truncated field, local variable and marshalling signatures return an error instead of
   panicking.
+- Row counts of metadata tables and element counts of property, local variable, generic method
+  and generic type signatures no longer reserve more memory than the input could fill. A
+  malformed count could abort the process.
 
 ## [0.5.2] - 2026-12-27
 

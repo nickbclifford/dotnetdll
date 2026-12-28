@@ -470,7 +470,7 @@ impl TryFromCtx<'_> for Type {
                 let token = from.gread(offset)?;
 
                 let compressed::Unsigned(arg_count) = from.gread(offset)?;
-                let mut types = Vec::with_capacity(arg_count as usize);
+                let mut types = Vec::with_capacity((arg_count as usize).min(from.len().saturating_sub(*offset)));
                 for _ in 0..arg_count {
                     types.push(from.gread(offset)?);
                 }
