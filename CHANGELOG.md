@@ -9,6 +9,33 @@ While the crate is pre-1.0, the public API may change between minor versions.
 
 ## [Unreleased]
 
+See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
+
+### Added
+
+- `Instruction::CallReadonly(MethodSource)` and
+  `Instruction::CallVirtualReadonly(MethodSource)` represent `readonly.` on
+  `call` and `callvirt`, which ECMA-335 III.2.3 allows for the `Address` method of
+  an array type. C# emits it for expressions such as `a[i, j].ToString()` when the
+  element type is a type parameter. Earlier versions failed to decode any body
+  that contained it. The callee is not checked.
+- `body::Method::decoded_offsets` holds the byte offset of each instruction in a
+  body read from an image, as a new `body::InstructionOffsets`. It is `None` for
+  a body built in memory. The writer ignores it and lays out its own offsets.
+
+### Changed
+
+- **Breaking:** the public resolved and binary IL instruction enums have new
+  variants. Exhaustive matches must handle `CallReadonly` and
+  `CallVirtualReadonly`, or `ReadonlyCall` and `ReadonlyCallvirt` in
+  `binary::il`. `Instruction::VARIANT_COUNT` and the values returned by
+  `Instruction::opcode` change with them.
+- **Breaking:** `body::Method` has a new public field. Struct literals that list
+  every field must add `decoded_offsets: None`, and patterns that list every
+  field must add it or `..`.
+- **Breaking:** `binary::heap::Reader` and `binary::heap::Writer` are sealed and
+  cannot be implemented outside the crate. Calling them is unaffected.
+
 ## [0.5.2] - 2026-12-27
 
 ### Added
