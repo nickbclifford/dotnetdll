@@ -95,6 +95,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   interfaces (ECMA-335 II.12.2).
 - The writer aligns `Field::initial_value` data to 8 bytes. C# reads constant spans
   in place, which needs the alignment of the element type.
+- `Constraint::custom_modifiers` is written when the constraint is not a generic type. The
+  modifiers were dropped, so `where T : unmanaged` in C# became `where T : struct`.
 
 ## [0.5.2] - 2026-12-27
 

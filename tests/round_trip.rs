@@ -252,6 +252,21 @@ fn interfaces_keep_their_order_and_attributes() {
 }
 
 #[test]
+fn constraints_keep_their_modifiers() {
+    let (mut res, object) = module();
+    let mut parameter = generic::Generic::new("T");
+    parameter.type_constraints.push(generic::Constraint {
+        attributes: vec![],
+        // C# encodes `where T : unmanaged` like this.
+        custom_modifiers: vec![CustomTypeModifier::Required(object.into())],
+        constraint_type: BaseType::class(object).into(),
+    });
+    let ty = res.push_type_definition(TypeDefinition::new(None, "Subject`1"));
+    res[ty].generic_parameters.push(parameter);
+    assert_round_trips(&res);
+}
+
+#[test]
 fn field_data_has_the_size_of_the_field_and_is_aligned() {
     let (mut res, object) = module();
     let mut block = TypeDefinition::new(None, "Block");

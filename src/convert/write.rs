@@ -320,10 +320,14 @@ pub fn property(p: &Property, ctx: &mut Context) -> Result<Blob> {
 
 #[tracing::instrument(level = "trace", skip_all)]
 pub fn idx_with_modifiers(t: &impl TypeKind, mods: &[CustomTypeModifier], ctx: &mut Context) -> Result<TypeDefOrRef> {
-    if let Some(BaseType::Type {
-        source: TypeSource::User(u),
-        ..
-    }) = t.as_base()
+    // Only a signature has room for modifiers.
+    if let (
+        Some(BaseType::Type {
+            source: TypeSource::User(u),
+            ..
+        }),
+        [],
+    ) = (t.as_base(), mods)
     {
         Ok(user_index(*u))
     } else {
