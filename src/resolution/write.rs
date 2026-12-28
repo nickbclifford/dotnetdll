@@ -656,7 +656,7 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
         if let Some(enc) = t.encloser {
             tables.nested_class.push(NestedClass {
                 nested_class: simple_idx,
-                enclosing_class: enc.0.into(),
+                enclosing_class: (enc.0 + 1).into(),
             });
         }
 

@@ -64,6 +64,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   ilasm syntax, such as `int[,]` or `int[1...2,6...8]`. It used to print a rank-2
   array as `int[][]`, which is an array of arrays. C# encodes `int[,]` with explicit
   zero lower bounds, which print as `int[0...,0...]`.
+- The writer records the enclosing type of a nested type. It used to write the row
+  before it, so a type nested in the first type of a module was written as nested in
+  `<Module>`. .NET then refused access to private members between a lambda, iterator
+  or async method and its containing class.
 
 ## [0.5.2] - 2026-12-27
 
