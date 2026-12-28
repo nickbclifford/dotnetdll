@@ -773,20 +773,48 @@ impl TryIntoCtx<(), DynamicBuffer> for MethodSpec {
 /// This represents the native marshaling descriptor used by interop metadata. The encoding can be
 /// a primitive native intrinsic or an array form with optional element/size metadata.
 ///
-/// ECMA-335, II.23.4.
+/// ECMA-335, II.23.4. The standard does not have the fixed-size forms; their encoding comes from the
+/// .NET runtime. The arguments of `SafeArray`, `COMInterface`, `COMIUnknown`, `COMIDispatch` and
+/// `CustomMarshaler` are ignored when reading.
+//
+// TODO: represent those arguments, so that a rewrite keeps them. They contain strings.
 #[derive(Debug, Clone, Copy)]
 pub enum MarshalSpec {
     /// A non-array native type.
     Primitive(NativeIntrinsic),
+    /// A string stored in place in a structure (`UnmanagedType.ByValTStr`).
+    FixedString {
+        /// Number of characters, including the terminator (`MarshalAs.SizeConst`).
+        length: usize,
+    },
+    /// An array stored in place in a structure (`UnmanagedType.ByValArray`).
+    FixedArray {
+        /// Number of elements (`MarshalAs.SizeConst`).
+        length: usize,
+        /// Native intrinsic element type (`MarshalAs.ArraySubType`), if given.
+        element_type: Option<NativeIntrinsic>,
+    },
     /// Native array marshaling descriptor.
     Array {
         /// Native intrinsic element type (`None` when omitted / `NATIVE_TYPE_MAX`).
         element_type: Option<NativeIntrinsic>,
         /// 0-based parameter index supplying the element count.
         length_parameter: Option<usize>,
-        /// Constant number of additional elements.
+        /// Constant number of elements, in addition to those given by `length_parameter`.
         additional_elements: Option<usize>,
     },
+}
+
+/// `ntaSizeParamIndexSpecified` in the .NET runtime.
+const ARRAY_LENGTH_PARAMETER_SPECIFIED: u32 = 0x1;
+
+fn array_element_type(from: &[u8], offset: &mut usize) -> scroll::Result<Option<NativeIntrinsic>> {
+    if from.get(*offset) == Some(&NATIVE_TYPE_MAX) {
+        *offset += 1;
+        Ok(None)
+    } else {
+        Ok(Some(from.gread(offset).map_err(dll_to_scroll)?))
+    }
 }
 
 impl TryFromCtx<'_> for MarshalSpec {
@@ -800,17 +828,35 @@ impl TryFromCtx<'_> for MarshalSpec {
         if from[*offset] == NATIVE_TYPE_ARRAY {
             *offset += 1;
         } else {
-            return Ok((Primitive(from.gread(offset).map_err(dll_to_scroll)?), *offset));
+            let primitive = from.gread(offset).map_err(dll_to_scroll)?;
+            let fixed = matches!(primitive, NativeIntrinsic::FixedSysString | NativeIntrinsic::FixedArray);
+            if !fixed || *offset == from.len() {
+                return Ok((Primitive(primitive), *offset));
+            }
+            let length = from.gread::<compressed::Unsigned>(offset)?.0 as usize;
+            let spec = match primitive {
+                NativeIntrinsic::FixedArray => FixedArray {
+                    length,
+                    element_type: if *offset < from.len() {
+                        array_element_type(from, offset)?
+                    } else {
+                        None
+                    },
+                },
+                _ => FixedString { length },
+            };
+            return Ok((spec, *offset));
         }
 
-        let element_type = if from[*offset] == NATIVE_TYPE_MAX {
-            *offset += 1;
-            None
-        } else {
-            Some(from.gread(offset).map_err(dll_to_scroll)?)
-        };
-        let length_parameter = from.gread::<compressed::Unsigned>(offset).ok().map(|u| u.0 as usize);
+        let element_type = array_element_type(from, offset)?;
+        let mut length_parameter = from.gread::<compressed::Unsigned>(offset).ok().map(|u| u.0 as usize);
         let additional_elements = from.gread::<compressed::Unsigned>(offset).ok().map(|u| u.0 as usize);
+        // A last number that .NET adds tells whether the parameter index has a meaning.
+        if let Ok(compressed::Unsigned(flags)) = from.gread(offset) {
+            if flags & ARRAY_LENGTH_PARAMETER_SPECIFIED == 0 {
+                length_parameter = None;
+            }
+        }
 
         Ok((
             Array {
@@ -829,6 +875,17 @@ try_into_ctx!(MarshalSpec, |self, into| {
         MarshalSpec::Primitive(n) => {
             into.gwrite(n, offset)?;
         }
+        MarshalSpec::FixedString { length } => {
+            into.gwrite(NativeIntrinsic::FixedSysString, offset)?;
+            into.gwrite(compressed::Unsigned(length as u32), offset)?;
+        }
+        MarshalSpec::FixedArray { length, element_type } => {
+            into.gwrite(NativeIntrinsic::FixedArray, offset)?;
+            into.gwrite(compressed::Unsigned(length as u32), offset)?;
+            if let Some(t) = element_type {
+                into.gwrite(t, offset)?;
+            }
+        }
         MarshalSpec::Array {
             element_type,
             length_parameter,
@@ -840,22 +897,53 @@ try_into_ctx!(MarshalSpec, |self, into| {
                 None => into.gwrite_with(NATIVE_TYPE_MAX, offset, scroll::LE)?,
             };
 
-            if additional_elements.is_some() && length_parameter.is_none() {
-                return Err(scroll::Error::Custom(
-                    ParseError::BadStructure("length parameter must be specified if additional elements is specified")
-                        .to_string(),
-                ));
-            }
-
-            if let Some(p) = length_parameter {
-                into.gwrite(compressed::Unsigned(p as u32), offset)?;
+            if length_parameter.is_some() || additional_elements.is_some() {
+                into.gwrite(compressed::Unsigned(length_parameter.unwrap_or(0) as u32), offset)?;
             }
 
             if let Some(n) = additional_elements {
                 into.gwrite(compressed::Unsigned(n as u32), offset)?;
+                let flags = if length_parameter.is_some() {
+                    ARRAY_LENGTH_PARAMETER_SPECIFIED
+                } else {
+                    0
+                };
+                into.gwrite(compressed::Unsigned(flags), offset)?;
             }
         }
     }
 
     Ok(*offset)
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use scroll::Pwrite;
+    use scroll_buffer::DynamicBuffer;
+
+    #[test]
+    fn marshalling_descriptors_survive_a_read_and_rewrite() {
+        // As written by the C# compiler for `MarshalAs`.
+        for bytes in [
+            &[0x14][..],
+            // ByValTStr with SizeConst = 8 and 300
+            &[0x17, 8],
+            &[0x17, 0x81, 0x2C],
+            // ByValArray with SizeConst = 4, without and with ArraySubType
+            &[0x1E, 4],
+            &[0x1E, 4, 0x07],
+            // LPArray: alone, with ArraySubType, SizeParamIndex = 2, both sizes, SizeConst = 3 only
+            &[0x2A, 0x50],
+            &[0x2A, 0x07],
+            &[0x2A, 0x50, 2],
+            &[0x2A, 0x50, 2, 3, 1],
+            &[0x2A, 0x50, 0, 3, 0],
+        ] {
+            let spec: MarshalSpec = bytes.pread(0).unwrap();
+            let mut written = DynamicBuffer::new();
+            written.pwrite(spec, 0).unwrap();
+            assert_eq!(written.get(), bytes, "{spec:?}");
+        }
+    }
+}

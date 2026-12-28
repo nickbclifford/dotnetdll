@@ -179,6 +179,25 @@ let method = Method {
 };
 ```
 
+## Fixed-size marshalling descriptors
+
+`MarshalSpec` has two new variants, `FixedString { length }` and
+`FixedArray { length, element_type }`, for `UnmanagedType.ByValTStr` and
+`UnmanagedType.ByValArray`. The size used to be dropped. Exhaustive matches must handle
+them, and code that looks for the old values must look for the new ones:
+
+```rust
+// Before
+matches!(spec, MarshalSpec::Primitive(NativeIntrinsic::FixedSysString))
+
+// After
+matches!(spec, MarshalSpec::FixedString { .. })
+```
+
+In `MarshalSpec::Array`, `length_parameter` is now `None` when the file marks the index
+as unspecified, which is how C# writes `SizeConst` without `SizeParamIndex`. It used to be
+`Some(0)`. Writing `additional_elements` without `length_parameter` is no longer an error.
+
 ## Sealed heap traits
 
 `binary::heap::Reader` and `binary::heap::Writer` can no longer be implemented

@@ -37,6 +37,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `ExternalFieldReference::by_ref` tells whether the field is a `ref` field, like
   `Field::by_ref`. C# refers to the fields of a generic `ref struct` this way. The
   information used to be lost when an assembly was read and written back.
+- `MarshalSpec::FixedString` and `MarshalSpec::FixedArray` hold the size of a string or array
+  that is stored in place in a structure (`UnmanagedType.ByValTStr` and `ByValArray`). The
+  size used to be lost when an assembly was read and written back.
 
 ### Changed
 
@@ -64,6 +67,11 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   `packing_size: 0`, and patterns that list every field must add it or `..`.
 - **Breaking:** `ExternalFieldReference` has a new public field. Struct literals must add
   `by_ref: false`.
+- **Breaking:** `MarshalSpec` has two new variants. Descriptors that were read as
+  `Primitive(FixedSysString)` or `Primitive(FixedArray)` use them when they have a size.
+- `MarshalSpec::Array` can have `additional_elements` without a `length_parameter`, which
+  is how C# writes `MarshalAs(UnmanagedType.LPArray, SizeConst = n)`. The reader used to
+  return `Some(0)` as the parameter, and a rewrite made the first parameter count.
 
 ### Fixed
 
