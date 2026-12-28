@@ -52,3 +52,20 @@ fn nested_types_keep_their_enclosing_type() {
         .collect();
     assert_eq!(rows, [(3, 2), (4, 3)]);
 }
+
+#[test]
+fn files_keep_whether_they_contain_metadata() {
+    let (mut res, _) = module();
+    for (name, has_metadata) in [("code.netmodule", true), ("data.txt", false)] {
+        res.files.push(File {
+            attributes: vec![],
+            has_metadata,
+            name: name.into(),
+            hash_value: vec![1, 2, 3].into(),
+        });
+    }
+    let bytes = assert_round_trips(&res);
+    // ContainsMetaData is zero and ContainsNoMetaData is 1 (ECMA-335, II.23.1.6).
+    let flags: Vec<_> = tables(&bytes).file.iter().map(|f| f.flags).collect();
+    assert_eq!(flags, [0, 1]);
+}

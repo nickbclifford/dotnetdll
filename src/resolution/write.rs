@@ -513,7 +513,8 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
     tables.file.reserve(res.files.len());
     for (idx, f) in res.files.iter().enumerate() {
         tables.file.push(File {
-            flags: build_bitmask!(f, has_metadata => 0x0001),
+            // ContainsNoMetaData
+            flags: u32::from(!f.has_metadata),
             name: heap_idx!(strings, f.name),
             hash_value: heap_idx!(blobs, f.hash_value),
         });

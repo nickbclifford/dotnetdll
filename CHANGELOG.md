@@ -68,6 +68,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   before it, so a type nested in the first type of a module was written as nested in
   `<Module>`. .NET then refused access to private members between a lambda, iterator
   or async method and its containing class.
+- The writer sets `ContainsNoMetaData` (0x0001) on files whose `File::has_metadata` is
+  false, as ECMA-335 II.23.1.6 defines and as the reader expects. It used to set the
+  flag on files that do contain metadata.
 
 ## [0.5.2] - 2026-12-27
 
