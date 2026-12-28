@@ -317,3 +317,54 @@ fn array_marshalling_descriptors_round_trip() {
     res.push_method(owner, subject);
     assert_round_trips(&res);
 }
+
+/// Replaces the only occurrence of `from`, for values that a resolution cannot express.
+#[track_caller]
+fn patch(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let found: Vec<_> = (0..bytes.len()).filter(|&i| bytes[i..].starts_with(from)).collect();
+    let [at] = found[..] else {
+        panic!("{from:02x?} is at {found:?}");
+    };
+    [&bytes[..at], to, &bytes[at + from.len()..]].concat()
+}
+
+fn rewrite(bytes: &[u8]) -> Vec<u8> {
+    Resolution::parse(bytes, ReadOptions::new())
+        .unwrap()
+        .write(WriteOptions::default())
+        .unwrap()
+}
+
+#[test]
+fn import_flags_survive_a_read_and_rewrite() {
+    let (mut res, _) = module();
+    let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+    let scope = res.push_module_reference(ExternalModuleReference::new("native"));
+    let mut subject = method("Subject");
+    subject.body = None;
+    let mut import = PInvoke::new(scope, "subject");
+    import.no_mangle = true;
+    import.supports_last_error = true;
+    subject.pinvoke = Some(import);
+    res.push_method(owner, subject);
+    let bytes = res.write(WriteOptions::default()).unwrap();
+    let row = tables(&bytes).impl_map[0];
+    assert_eq!(row.mapping_flags, 0x0141);
+
+    // MemberForwarded is method 1.
+    let row = |flags: u16| [flags.to_le_bytes(), [3, 0]].concat();
+    let mut lost = vec![];
+    // BestFitMapping and ThrowOnUnmappableChar are each unset, enabled or disabled.
+    for flags in [0x0141, 0x0151, 0x0161, 0x1141, 0x2141, 0x1151, 0x2161] {
+        let found = tables(&rewrite(&patch(&bytes, &row(0x0141), &row(flags)))).impl_map[0].mapping_flags;
+        if found != flags {
+            lost.push(format!("{flags:#06x} became {found:#06x}"));
+        }
+    }
+    assert!(lost.is_empty(), "{lost:?}");
+
+    for flags in [0x0171, 0x3141] {
+        let bytes = patch(&bytes, &row(0x0141), &row(flags));
+        assert!(Resolution::parse(&bytes, ReadOptions::new()).is_err(), "{flags:#06x}");
+    }
+}

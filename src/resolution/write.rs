@@ -224,6 +224,14 @@ fn _write_pinvoke(
                 UnmanagedCallingConvention::Stdcall => 0x300,
                 UnmanagedCallingConvention::Thiscall => 0x400,
                 UnmanagedCallingConvention::Fastcall => 0x500,
+            } | match p.best_fit_mapping {
+                None => 0x0,
+                Some(true) => 0x10,
+                Some(false) => 0x20,
+            } | match p.throw_on_unmappable_char {
+                None => 0x0,
+                Some(true) => 0x1000,
+                Some(false) => 0x2000,
             },
             member_forwarded: parent,
             import_name: heap_idx!(strings, p.import_name),

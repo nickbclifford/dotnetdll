@@ -2345,6 +2345,25 @@ pub(crate) fn read_impl<'a>(dll: &DLL<'a>, mut opts: Options) -> Result<Resoluti
                             ));
                         }
                     },
+                    best_fit_mapping: match i.mapping_flags & 0x30 {
+                        0x00 => None,
+                        0x10 => Some(true),
+                        0x20 => Some(false),
+                        bad => {
+                            dll_bail!(validity_bad_flags("PInvoke best-fit mapping specifier", u32::from(bad)));
+                        }
+                    },
+                    throw_on_unmappable_char: match i.mapping_flags & 0x3000 {
+                        0x0000 => None,
+                        0x1000 => Some(true),
+                        0x2000 => Some(false),
+                        bad => {
+                            dll_bail!(validity_bad_flags(
+                                "PInvoke unmappable character specifier",
+                                u32::from(bad)
+                            ));
+                        }
+                    },
                     import_name: name.clone(),
                     import_scope: {
                         let idx = i.import_scope.0 - 1;

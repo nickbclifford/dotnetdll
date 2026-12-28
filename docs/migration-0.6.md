@@ -157,6 +157,7 @@ was written back. They now have public fields:
 | Type | New field | Value that keeps the old behavior |
 | --- | --- | --- |
 | `Method` | `aggressive_inlining`, `aggressive_optimization` | `false` |
+| `PInvoke` | `best_fit_mapping`, `throw_on_unmappable_char` | `None` |
 
 The constructors and `Default` set those values. Code that builds one of
 these types with a struct literal that lists every field must add them:

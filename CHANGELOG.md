@@ -25,6 +25,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `Method::aggressive_inlining` (0x0100) and `Method::aggressive_optimization` (0x0200)
   read and write the implementation flags that .NET defines in addition to ECMA-335.
   They used to be lost when an assembly was read and written back.
+- `PInvoke::best_fit_mapping` and `PInvoke::throw_on_unmappable_char` hold the
+  `DllImport` settings of the same names, which used to be lost when an assembly was read
+  and written back. Contradictory flags are an error.
 
 ### Changed
 
@@ -44,6 +47,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   each read and rewrite made the file larger.
 - **Breaking:** `Method` has two new public fields. Struct literals must add
   `aggressive_inlining: false` and `aggressive_optimization: false`.
+- **Breaking:** `PInvoke` has two new public fields. Struct literals must add
+  `best_fit_mapping: None` and `throw_on_unmappable_char: None`.
 
 ### Fixed
 

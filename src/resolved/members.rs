@@ -785,6 +785,16 @@ pub struct PInvoke<'a> {
     /// P/Invoke guidance and [`UnmanagedCallingConvention`] for the available metadata values.
     /// See also ECMA-335, II.15.4.2.2 (page 184).
     pub calling_convention: UnmanagedCallingConvention,
+    /// Whether characters without an ANSI equivalent become similar ones (`DllImport.BestFitMapping`),
+    /// or `None` to follow the `BestFitMappingAttribute` of the type or assembly.
+    ///
+    /// Not part of ECMA-335 6th edition; the values come from the .NET runtime.
+    pub best_fit_mapping: Option<bool>,
+    /// Whether characters without an ANSI equivalent throw an exception (`DllImport.ThrowOnUnmappableChar`),
+    /// or `None` to follow the `BestFitMappingAttribute` of the type or assembly.
+    ///
+    /// Not part of ECMA-335 6th edition; the values come from the .NET runtime.
+    pub throw_on_unmappable_char: Option<bool>,
     /// The name of the unmanaged function to be invoked.
     pub import_name: Cow<'a, str>,
     /// The scope from which the unmanaged function is imported, typically a DLL or shared library.
@@ -797,6 +807,8 @@ impl<'a> PInvoke<'a> {
             character_set: CharacterSet::NotSpecified,
             supports_last_error: false,
             calling_convention: UnmanagedCallingConvention::Platformapi,
+            best_fit_mapping: None,
+            throw_on_unmappable_char: None,
             import_name: import_name.into(),
             import_scope,
         }
