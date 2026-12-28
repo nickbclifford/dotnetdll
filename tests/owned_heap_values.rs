@@ -1,5 +1,5 @@
 //! Self-contained fixture; no .NET SDK/runtime required, including under Miri.
-use dotnetdll::prelude::*;
+use dotnetdll::{binary::cli::RVASize, prelude::*};
 use std::borrow::Cow;
 
 fn fixture() -> Vec<u8> {
@@ -159,4 +159,33 @@ fn miri_owned_heap_smoke() {
         .with_lazy_method_bodies(true)
         .with_lazy_attributes(true);
     compare(&fixture(), OPTIONS);
+}
+
+/// Points `Module.Mvid`, the third column of the first metadata table, at the null GUID.
+#[test]
+fn module_without_an_mvid_reads_as_the_zero_guid() {
+    let mut module = Module::new("no-mvid.dll");
+    module.mvid = [7; 16];
+    let mut res = Resolution::new(module);
+    res.assembly = Some(Assembly::new("no-mvid"));
+    let mut bytes = res.write(WriteOptions::default()).unwrap();
+
+    let dll = DLL::parse(&bytes).unwrap();
+    let metadata = dll.get_cli_metadata().unwrap();
+    let stream = metadata.stream_headers.iter().find(|s| s.name == "#~").unwrap();
+    let tables = dll
+        .at_rva(&RVASize {
+            rva: dll.cli.metadata.rva + stream.offset,
+            size: stream.size,
+        })
+        .unwrap();
+    let row_counts = u64::from_le_bytes(tables[8..16].try_into().unwrap()).count_ones() as usize;
+    let mvid = tables.as_ptr().addr() - bytes.as_ptr().addr() + 24 + 4 * row_counts + 4;
+    assert_eq!(bytes[mvid..mvid + 2], [1, 0]);
+    bytes[mvid] = 0;
+
+    for own in [false, true] {
+        let parsed = Resolution::parse(&bytes, ReadOptions::new().with_own_heap_values(own)).unwrap();
+        assert_eq!(parsed.module.mvid, [0; 16]);
+    }
 }

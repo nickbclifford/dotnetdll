@@ -53,6 +53,13 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   may still end at the instruction count.
 - Writing a branch or `switch` target of 2^32 or more returns the same error. It used
   to be truncated to 32 bits, which could turn it into a valid target.
+- A zero-length `#US` entry reads as the empty string. The writer emits `ldstr ""`
+  as index 0, which is such an entry, so earlier versions could not decode a body
+  they had written with an empty string: debug builds panicked and release builds
+  returned an error.
+- `#GUID` index 0 reads as the all-zero GUID, as in CoreCLR, so a module without an
+  MVID can be loaded. It used to panic in debug builds and return an error in
+  release builds.
 
 ## [0.5.2] - 2026-12-27
 

@@ -555,3 +555,15 @@ fn branch_targets_outside_the_body_are_errors() {
         }
     }
 }
+
+#[test]
+fn empty_string_literals_roundtrip() {
+    let bytes = write_body(body::Method::new(vec![
+        Instruction::load_string(""),
+        Instruction::Pop,
+        Instruction::Return,
+    ]));
+    assert_roundtrip(&bytes, |m| {
+        assert_eq!(m.instructions[0], Instruction::load_string(""));
+    });
+}

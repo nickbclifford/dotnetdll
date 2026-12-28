@@ -144,7 +144,8 @@ heap_reader!(
 heap_reader!(
     /// Reader for the `#GUID` heap.
     ///
-    /// Entries are 16-byte GUID values addressed by 1-based indices (`0` is the null index).
+    /// Entries are 16-byte GUID values addressed by 1-based indices. The null index, `0`, resolves to
+    /// the all-zero GUID, as it does in CoreCLR.
     ///
     /// See ECMA-335, II.24.2.5.
     GUIDReader,
@@ -153,8 +154,15 @@ heap_reader!(
     [u8; 16],
     |self, idx| {
         let mut buf = [0_u8; 16];
+        let Some(entry) = idx.0.checked_sub(1) else {
+            return Ok(buf);
+        };
+        let mut offset = entry.checked_mul(16).ok_or(ParseError::HeapOutOfRange {
+            heap: Self::NAME,
+            offset: idx.0,
+        })?;
         self.bytes
-            .gread_inout_with(&mut ((idx.0 - 1) * 16), &mut buf, scroll::LE)
+            .gread_inout_with(&mut offset, &mut buf, scroll::LE)
             .map_err(|error| map_heap_error(Self::NAME, error))?;
         Ok(buf)
     }
@@ -163,7 +171,9 @@ heap_reader!(
     /// Reader for the `#US` heap.
     ///
     /// Entries are compressed-length-prefixed UTF-16 data with a trailing special-byte flag.
-    /// This reader returns the UTF-16 code units and discards the trailing flag byte.
+    /// This reader returns the UTF-16 code units and discards the trailing flag byte. An entry of
+    /// length zero has no flag byte and resolves to the empty string; the first entry, at index `0`,
+    /// is always one.
     ///
     /// See ECMA-335, II.24.2.4.
     UserStringReader,
@@ -173,7 +183,7 @@ heap_reader!(
     |self, idx| {
         let bytes = read_bytes(Self::NAME, self.bytes, idx)?;
 
-        let num_utf16 = (bytes.len() - 1) / 2;
+        let num_utf16 = bytes.len().saturating_sub(1) / 2;
         let offset = &mut 0;
         let chars = (0..num_utf16)
             .map(|_| {
@@ -373,5 +383,52 @@ mod tests {
                 offset: 4,
             }))
         ));
+    }
+
+    #[test]
+    fn null_guid_index_is_the_zero_guid() {
+        let bytes: Vec<u8> = (1..=32).collect();
+        for guids in [GUIDReader::new(&bytes), GUIDReader::new(&[])] {
+            assert_eq!(guids.at_index(index::GUID(0)).unwrap(), [0; 16]);
+        }
+
+        let guids = GUIDReader::new(&bytes);
+        assert_eq!(guids.at_index(index::GUID(1)).unwrap(), bytes[..16]);
+        assert_eq!(guids.at_index(index::GUID(2)).unwrap(), bytes[16..]);
+        assert!(guids.at_index(index::GUID(3)).is_err());
+        assert!(matches!(
+            guids.at_index(index::GUID(usize::MAX)),
+            Err(DLLError::Parse(ParseError::HeapOutOfRange {
+                heap: "#GUID",
+                offset: usize::MAX,
+            }))
+        ));
+    }
+
+    #[test]
+    fn empty_user_string_entry_is_the_empty_string() {
+        // The mandatory first entry, then "" and "a" as compilers write them.
+        let bytes = [0, 1, 0, 3, b'a', 0, 0];
+        let strings = UserStringReader::new(&bytes);
+        assert_eq!(strings.at_index(0).unwrap(), []);
+        assert_eq!(strings.at_index(1).unwrap(), []);
+        assert_eq!(strings.at_index(3).unwrap(), [u16::from(b'a')]);
+        // Nothing follows the entry's length byte.
+        assert_eq!(UserStringReader::new(&[0]).at_index(0).unwrap(), []);
+        assert!(UserStringReader::new(&[]).at_index(0).is_err());
+    }
+
+    #[test]
+    fn empty_string_and_blob_entries_are_defined() {
+        assert_eq!(StringsReader::new(&[0]).at_index(index::String(0)).unwrap(), "");
+        assert_eq!(BlobReader::new(&[0]).at_index(index::Blob(0)).unwrap(), []);
+    }
+
+    #[test]
+    fn oversized_blob_length_is_an_error() {
+        for bytes in [&[0x7F, 1][..], &[0xDF, 0xFF, 0xFF, 0xFF, 1]] {
+            assert!(BlobReader::new(bytes).at_index(index::Blob(0)).is_err());
+            assert!(UserStringReader::new(bytes).at_index(0).is_err());
+        }
     }
 }
