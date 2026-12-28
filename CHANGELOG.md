@@ -138,6 +138,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - Reading a type whose layout flags are 0x18 returns `ValidityError::BadFlags` instead of
   panicking. ECMA-335 does not define the value, and .NET 11 uses it for extended layouts, which
   dotnetdll cannot represent yet.
+- Decoding an exception clause whose offset plus length exceeds 32 bits returns
+  `ResolveError::IndexOutOfRange`. It used to panic in debug builds and could return a region
+  with a length near `usize::MAX` in release builds.
 
 ## [0.5.2] - 2026-12-27
 

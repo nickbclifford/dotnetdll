@@ -495,6 +495,9 @@ pub(crate) fn decode_body_with_ctx(
         }};
     }
 
+    // The end cannot come before the start, so the subtractions below cannot underflow.
+    let region_end = |offset: u32, length: u32| (offset as usize).saturating_add(length as usize);
+
     let mut data_sections = Vec::with_capacity(raw_body.data_sections.len());
     for d in raw_body.data_sections {
         use crate::binary::method::SectionKind;
@@ -523,9 +526,10 @@ pub(crate) fn decode_body_with_ctx(
                     exceptions.push(body::Exception {
                         kind,
                         try_offset,
-                        try_length: get_offset!(h.try_offset + h.try_length, "try") - try_offset,
+                        try_length: get_offset!(region_end(h.try_offset, h.try_length), "try") - try_offset,
                         handler_offset,
-                        handler_length: get_offset!(h.handler_offset + h.handler_length, "handler") - handler_offset,
+                        handler_length: get_offset!(region_end(h.handler_offset, h.handler_length), "handler")
+                            - handler_offset,
                     });
                 }
                 body::DataSection::ExceptionHandlers(exceptions)
@@ -559,53 +563,50 @@ mod tests {
     };
     use rustc_hash::FxHashMap;
 
-    #[test]
-    fn empty_instruction_exception_offsets_return_structured_error_without_panic() {
+    fn decode_with_exception(body: Vec<il::Instruction>, exception: Exception) -> Result<body::Method> {
         let blobs = BlobReader::new(&[]);
         let userstrings = UserStringReader::new(&[]);
-        let specs = [];
-        let sigs = [];
         let ctx = convert::read::Context {
             def_len: 0,
             ref_len: 0,
-            specs: &specs,
-            sigs: &sigs,
+            specs: &[],
+            sigs: &[],
             blobs: &blobs,
             userstrings: &userstrings,
         };
-
         let field_map = FxHashMap::default();
-        let field_indices = [];
-        let method_specs = [];
-        let method_indices = [];
         let method_map = FxHashMap::default();
         let m_ctx = convert::read::MethodContext {
             field_map: &field_map,
-            field_indices: &field_indices,
-            method_specs: &method_specs,
-            method_indices: &method_indices,
+            field_indices: &[],
+            method_specs: &[],
+            method_indices: &[],
             method_map: &method_map,
         };
-
         let raw_body = Method {
             header: Header::Tiny { size: 0 },
-            body: vec![],
+            body,
             data_sections: vec![DataSection {
                 more_sections: false,
-                section: SectionKind::Exceptions(vec![Exception {
-                    flags: 1,
-                    try_offset: 0,
-                    try_length: 0,
-                    handler_offset: 0,
-                    handler_length: 0,
-                    class_token_or_filter: 0,
-                }]),
+                section: SectionKind::Exceptions(vec![exception]),
             }],
         };
+        decode_body_with_ctx(raw_body, &ctx, &m_ctx)
+    }
 
-        let result = std::panic::catch_unwind(|| decode_body_with_ctx(raw_body, &ctx, &m_ctx))
-            .expect("empty instruction exception offsets should not panic");
-
+    #[test]
+    fn empty_instruction_exception_offsets_return_structured_error_without_panic() {
+        let result = decode_with_exception(
+            vec![],
+            Exception {
+                flags: 1,
+                try_offset: 0,
+                try_length: 0,
+                handler_offset: 0,
+                handler_length: 0,
+                class_token_or_filter: 0,
+            },
+        );
         assert!(matches!(
             result,
             Err(crate::dll::DLLError::Resolve(ResolveError::IndexOutOfRange {
@@ -614,5 +615,35 @@ mod tests {
                 max: 0,
             }))
         ));
+    }
+
+    #[test]
+    fn exception_regions_that_wrap_around_are_errors() {
+        // Each length ends the region past 2^32, at `offset + length - 2^32` when it wraps.
+        for ([try_offset, try_length, handler_offset, handler_length], region, end) in [
+            ([2, u32::MAX, 2, 1], "try", 0x1_0000_0001_u64),
+            ([1, u32::MAX, 2, 1], "try", 0x1_0000_0000),
+            ([0, 1, 2, u32::MAX], "handler", 0x1_0000_0001),
+            ([0, 1, 1, u32::MAX], "handler", 0x1_0000_0000),
+        ] {
+            let body = vec![il::Instruction::Nop, il::Instruction::Nop, il::Instruction::Ret];
+            let exception = Exception {
+                flags: 2,
+                try_offset,
+                try_length,
+                handler_offset,
+                handler_length,
+                class_token_or_filter: 0,
+            };
+            let result = std::panic::catch_unwind(|| decode_with_exception(body, exception))
+                .unwrap_or_else(|_| panic!("panicked for {region} region ending at {end:#x}"));
+            let Err(crate::dll::DLLError::Resolve(ResolveError::IndexOutOfRange { kind, index, max })) = result else {
+                panic!("{result:?}");
+            };
+            assert_eq!(
+                (kind, index, max),
+                (region, usize::try_from(end).unwrap_or(usize::MAX), 3)
+            );
+        }
     }
 }
