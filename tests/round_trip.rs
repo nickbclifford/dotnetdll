@@ -1,6 +1,7 @@
 //! Writing a resolution and reading it back, without a change in between.
 //!
-//! The tests of compiled assemblies need a .NET SDK and do nothing without one.
+//! The tests of compiled assemblies need .NET, and do nothing without it. The one that compiles a
+//! program needs SDK 9 or later.
 use dotnetdll::{
     binary::heap::{Reader, StringsReader},
     prelude::*,
@@ -520,6 +521,10 @@ fn compiled_program_does_the_same_after_an_unchanged_rewrite_when_dotnet_is_avai
     }) else {
         return;
     };
+    // The program uses `allows ref struct`, which came with C# 13 and .NET 9.
+    if major < 9 {
+        return;
+    }
     std::fs::write(
         dir.path().join("probe.csproj"),
         format!(

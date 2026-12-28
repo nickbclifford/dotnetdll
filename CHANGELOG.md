@@ -105,8 +105,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   zero lower bounds, which print as `int[0...,0...]`.
 - The writer records the enclosing type of a nested type. It used to write the row
   before it, so a type nested in the first type of a module was written as nested in
-  `<Module>`. .NET then refused access to private members between a lambda, iterator
-  or async method and its containing class.
+  `<Module>`. .NET then refused to let a method use the private class that C# nests for a
+  capturing lambda, an iterator or an async method.
 - The writer sets `ContainsNoMetaData` (0x0001) on files whose `File::has_metadata` is
   false, as ECMA-335 II.23.1.6 defines and as the reader expects. It used to set the
   flag on files that do contain metadata.

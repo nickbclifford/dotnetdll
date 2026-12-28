@@ -85,6 +85,19 @@ The writer has not changed. Code that set the field to `Managed` on every method
 before writing an assembly it had read should stop doing so, because that now clears
 the flag on methods that are really unmanaged.
 
+## Other values that are read differently
+
+These changes compile without edits. Remove code that works around the old values:
+
+- `Property::runtime_special_name` was true for properties with a default value. It now
+  reflects the `RTSpecialName` flag.
+- `File::has_metadata` was right when reading but was written inverted. Files are now
+  written with the value of the field.
+- `Field::initial_value` held everything from the start of the data to the end of the
+  section. It now ends at the size of the field's type if that is a primitive type of a
+  fixed size or a type in the same module with an explicit `class_size`. In other cases
+  it is unchanged, so code that needs an exact length must still compute it.
+
 ## Offsets on decoded method bodies
 
 `resolved::body::Method` has a new field, `decoded_offsets`. It is `Some` for a body
