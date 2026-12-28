@@ -412,6 +412,7 @@ fn make_generic<'a, T: TypeKind>(
             reference_type: check_bitmask!(p.flags, 0x04),
             value_type: check_bitmask!(p.flags, 0x08),
             has_default_constructor: check_bitmask!(p.flags, 0x10),
+            allow_by_ref_like: check_bitmask!(p.flags, 0x20),
         },
         type_constraints: {
             let constraints = &tables.generic_param_constraint;

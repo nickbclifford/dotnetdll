@@ -129,7 +129,8 @@ fn _write_generic<'r, 'data: 'r, T: convert::TypeKind>(
                 g.special_constraint,
                 reference_type => 0x04,
                 value_type => 0x08,
-                has_default_constructor => 0x10
+                has_default_constructor => 0x10,
+                allow_by_ref_like => 0x20
             ),
             owner: parent,
             name: heap_idx!(strings, g.name),

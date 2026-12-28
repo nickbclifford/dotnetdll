@@ -368,3 +368,24 @@ fn import_flags_survive_a_read_and_rewrite() {
         assert!(Resolution::parse(&bytes, ReadOptions::new()).is_err(), "{flags:#06x}");
     }
 }
+
+#[test]
+fn generic_parameter_flags_survive_a_read_and_rewrite() {
+    let (mut res, _) = module();
+    let ty = res.push_type_definition(TypeDefinition::new(None, "Subject`1"));
+    let mut parameter = generic::Generic::new("T");
+    parameter.special_constraint.has_default_constructor = true;
+    res[ty].generic_parameters.push(parameter);
+    let bytes = res.write(WriteOptions::default()).unwrap();
+
+    // Number is zero and Owner is type 2.
+    let row = |flags: u16| [[0, 0], flags.to_le_bytes(), [4, 0]].concat();
+    let mut lost = vec![];
+    for flags in [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x34] {
+        let found = tables(&rewrite(&patch(&bytes, &row(0x10), &row(flags)))).generic_param[0].flags;
+        if found != flags {
+            lost.push(format!("{flags:#06x} became {found:#06x}"));
+        }
+    }
+    assert!(lost.is_empty(), "{lost:?}");
+}

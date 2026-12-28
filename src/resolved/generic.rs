@@ -33,11 +33,16 @@ pub struct SpecialConstraint {
     pub value_type: bool,
     /// If true, the parameter must have a public parameterless constructor (`new()` constraint in C#).
     pub has_default_constructor: bool,
+    /// If true, the argument may be a by-ref-like type (`allows ref struct` in C#). Unlike the other
+    /// members, this widens the set of accepted arguments.
+    ///
+    /// Not part of ECMA-335 6th edition; .NET 9 added it as `GenericParameterAttributes.AllowByRefLike` (0x0020).
+    pub allow_by_ref_like: bool,
 }
 impl SpecialConstraint {
     /// Returns true if no special constraints are set.
     pub fn is_empty(&self) -> bool {
-        !(self.reference_type || self.value_type || self.has_default_constructor)
+        !(self.reference_type || self.value_type || self.has_default_constructor || self.allow_by_ref_like)
     }
 }
 
@@ -130,6 +135,9 @@ pub fn show_constraints<T: ResolvedDebug>(v: &[Generic<'_, T>], res: &Resolution
                         constraints.push("new()".to_string());
                     }
                     constraints.extend(g.type_constraints.iter().map(|t| t.constraint_type.show(res)));
+                    if g.special_constraint.allow_by_ref_like {
+                        constraints.push("allows ref struct".to_string());
+                    }
 
                     if constraints.is_empty() {
                         String::new()

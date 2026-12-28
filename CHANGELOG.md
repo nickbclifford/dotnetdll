@@ -28,6 +28,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `PInvoke::best_fit_mapping` and `PInvoke::throw_on_unmappable_char` hold the
   `DllImport` settings of the same names, which used to be lost when an assembly was read
   and written back. Contradictory flags are an error.
+- `SpecialConstraint::allow_by_ref_like` represents `allows ref struct` in C#
+  (`GenericParameterAttributes.AllowByRefLike`, 0x0020), which used to be lost when an assembly
+  was read and written back. `SpecialConstraint::is_empty` and `generic::show_constraints`
+  take it into account.
 
 ### Changed
 
@@ -49,6 +53,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   `aggressive_inlining: false` and `aggressive_optimization: false`.
 - **Breaking:** `PInvoke` has two new public fields. Struct literals must add
   `best_fit_mapping: None` and `throw_on_unmappable_char: None`.
+- **Breaking:** `generic::SpecialConstraint` has a new public field. Struct literals must add
+  `allow_by_ref_like: false` or `..Default::default()`.
 
 ### Fixed
 
