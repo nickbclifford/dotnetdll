@@ -389,3 +389,22 @@ fn generic_parameter_flags_survive_a_read_and_rewrite() {
     }
     assert!(lost.is_empty(), "{lost:?}");
 }
+
+#[test]
+fn packing_size_survives_a_read_and_rewrite() {
+    let (mut res, _) = module();
+    let mut ty = TypeDefinition::new(None, "Subject");
+    ty.flags.layout = Layout::Sequential(Some(SequentialLayout {
+        packing_size: 2,
+        class_size: 0x1234,
+    }));
+    res.push_type_definition(ty);
+    let sequential = res.write(WriteOptions::default()).unwrap();
+    // The same row on a type with an explicit layout.
+    let flags = tables(&sequential).type_def[1].flags;
+    let explicit = patch(&sequential, &flags.to_le_bytes(), &(flags & !0x18 | 0x10).to_le_bytes());
+    for bytes in [sequential, explicit] {
+        let row = tables(&rewrite(&bytes)).class_layout[0];
+        assert_eq!((row.packing_size, row.class_size), (2, 0x1234));
+    }
+}

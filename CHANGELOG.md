@@ -32,6 +32,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   (`GenericParameterAttributes.AllowByRefLike`, 0x0020), which used to be lost when an assembly
   was read and written back. `SpecialConstraint::is_empty` and `generic::show_constraints`
   take it into account.
+- `ExplicitLayout::packing_size` holds `StructLayout.Pack` of a type with an explicit layout,
+  which used to be lost when an assembly was read and written back.
 
 ### Changed
 
@@ -55,6 +57,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   `best_fit_mapping: None` and `throw_on_unmappable_char: None`.
 - **Breaking:** `generic::SpecialConstraint` has a new public field. Struct literals must add
   `allow_by_ref_like: false` or `..Default::default()`.
+- **Breaking:** `ExplicitLayout` has a new public field. Struct literals must add
+  `packing_size: 0`, and patterns that list every field must add it or `..`.
 
 ### Fixed
 

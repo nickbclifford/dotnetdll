@@ -192,6 +192,10 @@ pub struct SequentialLayout {
 /// Specifies the explicit layout of a type's fields in memory.
 #[derive(Debug, Copy, Clone)]
 pub struct ExplicitLayout {
+    /// The largest alignment of a field, which also limits the alignment of the type, or zero for the
+    /// default. ECMA-335 II.22.8 only allows zero here, but C# writes `StructLayout.Pack` and the
+    /// runtime uses it.
+    pub packing_size: usize,
     pub class_size: usize,
 }
 

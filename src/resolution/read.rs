@@ -550,6 +550,7 @@ fn decode_type_definitions<'a>(
                             class_size: l.class_size as usize,
                         })),
                         0x10 => Layout::Explicit(layout.map(|l| ExplicitLayout {
+                            packing_size: l.packing_size as usize,
                             class_size: l.class_size as usize,
                         })),
                         _ => {

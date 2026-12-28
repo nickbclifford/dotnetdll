@@ -665,7 +665,7 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
             }
             Layout::Explicit(Some(e)) => {
                 tables.class_layout.push(ClassLayout {
-                    packing_size: 0,
+                    packing_size: e.packing_size as u16,
                     class_size: e.class_size as u32,
                     parent: simple_idx,
                 });
