@@ -143,6 +143,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   with a length near `usize::MAX` in release builds.
 - Decoding a `switch` allocates its table only if the table fits in the remaining bytes. A
   malformed count could request up to 16 GiB. This fix is in `dotnetdll-macros` too.
+- Truncated field, local variable and marshalling signatures return an error instead of
+  panicking.
 
 ## [0.5.2] - 2026-12-27
 

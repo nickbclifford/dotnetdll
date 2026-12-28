@@ -479,7 +479,7 @@ impl TryFromCtx<'_> for FieldSig {
 
         let mods = all_custom_mods(from, offset);
 
-        let by_ref = from[*offset] == ELEMENT_TYPE_BYREF;
+        let by_ref = from.get(*offset) == Some(&ELEMENT_TYPE_BYREF);
         if by_ref {
             *offset += 1;
         }
@@ -640,7 +640,7 @@ impl TryFromCtx<'_> for LocalVarSig {
 
         let mut vars = Vec::with_capacity(var_count as usize);
         for _ in 0..var_count {
-            vars.push(if from[*offset] == ELEMENT_TYPE_TYPEDBYREF {
+            vars.push(if from.get(*offset) == Some(&ELEMENT_TYPE_TYPEDBYREF) {
                 *offset += 1;
                 LocalVar::TypedByRef
             } else {
@@ -648,12 +648,12 @@ impl TryFromCtx<'_> for LocalVarSig {
 
                 let mods = all_custom_mods(from, offset);
 
-                let pinned = from[*offset] == ELEMENT_TYPE_PINNED;
+                let pinned = from.get(*offset) == Some(&ELEMENT_TYPE_PINNED);
                 if pinned {
                     *offset += 1;
                 }
 
-                let by_ref = from[*offset] == ELEMENT_TYPE_BYREF;
+                let by_ref = from.get(*offset) == Some(&ELEMENT_TYPE_BYREF);
                 if by_ref {
                     *offset += 1;
                 }
@@ -825,7 +825,7 @@ impl TryFromCtx<'_> for MarshalSpec {
 
         use MarshalSpec::*;
 
-        if from[*offset] == NATIVE_TYPE_ARRAY {
+        if from.get(*offset) == Some(&NATIVE_TYPE_ARRAY) {
             *offset += 1;
         } else {
             let primitive = from.gread(offset).map_err(dll_to_scroll)?;
@@ -945,5 +945,23 @@ mod tests {
             written.pwrite(spec, 0).unwrap();
             assert_eq!(written.get(), bytes, "{spec:?}");
         }
+    }
+
+    #[test]
+    fn truncated_signatures_return_errors_without_panics() {
+        fn check<T: for<'a> TryFromCtx<'a, (), Error = scroll::Error> + std::fmt::Debug>(complete: &[u8]) {
+            assert!(T::try_from_ctx(complete, ()).is_ok());
+            for len in 0..complete.len() {
+                let bytes = &complete[..len];
+                let result = std::panic::catch_unwind(|| T::try_from_ctx(bytes, ()).is_err());
+                assert_eq!(result.ok(), Some(true), "{} {bytes:02x?}", std::any::type_name::<T>());
+            }
+        }
+
+        // A modifier, `ref` and a type.
+        check::<FieldSig>(&[0x06, 0x1F, 0x09, 0x10, 0x08]);
+        // A typed reference, then a modifier, `pinned`, `ref` and a type.
+        check::<LocalVarSig>(&[0x07, 2, 0x16, 0x1F, 0x09, 0x45, 0x10, 0x08]);
+        check::<MarshalSpec>(&[0x2A, 0x50]);
     }
 }
