@@ -48,6 +48,11 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   and aborts the process. ECMA-335 III.2 defines six prefixes and no instruction
   takes one twice, so decoding returns an error at the seventh. `dotnetdll-macros`
   generates this parser and must be released with the fix before dotnetdll 0.6.0.
+- Writing a body whose exception regions or filter start lie outside its
+  instructions returns `ResolveError::IndexOutOfRange` instead of panicking. A region
+  may still end at the instruction count.
+- Writing a branch or `switch` target of 2^32 or more returns the same error. It used
+  to be truncated to 32 bits, which could turn it into a valid target.
 
 ## [0.5.2] - 2026-12-27
 

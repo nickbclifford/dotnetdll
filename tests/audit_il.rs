@@ -4,12 +4,13 @@ use dotnetdll::{
         il::Instruction as BinaryInstruction,
         method::{Header, Method as BinaryMethod, SectionKind},
     },
+    dll::{DLLError, ResolveError},
     prelude::*,
     resolved::body::{DataSection, Exception, ExceptionKind},
 };
 use scroll::Pread;
 
-fn write_body(body: body::Method) -> Vec<u8> {
+fn try_write_body(body: body::Method) -> Result<Vec<u8>, DLLError> {
     let mut res = Resolution::new(Module::new("probe.dll"));
     res.assembly = Some(Assembly::new("probe"));
     let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));
@@ -17,7 +18,10 @@ fn write_body(body: body::Method) -> Vec<u8> {
         owner,
         Method::new(Accessibility::Public, msig! { static void () }, "Probe", Some(body)),
     );
-    res.write(WriteOptions::default()).unwrap()
+    res.write(WriteOptions::default())
+}
+fn write_body(body: body::Method) -> Vec<u8> {
+    try_write_body(body).unwrap()
 }
 fn binary_body(bytes: &[u8]) -> BinaryMethod {
     let dll = DLL::parse(bytes).unwrap();
@@ -459,4 +463,95 @@ fn standalone_binary_exception_uses_fat_layout() {
         ),
         (4, 0, 2, 2, 3)
     );
+}
+
+fn assert_out_of_range(body: body::Method, kind: &str, index: usize, max: usize) {
+    let result = try_write_body(body).map(|bytes| bytes.len());
+    assert!(
+        matches!(
+            &result,
+            Err(DLLError::Resolve(ResolveError::IndexOutOfRange { kind: k, index: i, max: m }))
+                if (*k, *i, *m) == (kind, index, max)
+        ),
+        "expected {kind} {index} (max {max}), got {result:?}"
+    );
+}
+
+#[test]
+fn exception_bounds_outside_the_body_are_errors() {
+    let write = |kind, [try_offset, try_length, handler_offset, handler_length]: [usize; 4]| {
+        let mut body = body::Method::new(vec![
+            Instruction::Leave(3),
+            Instruction::EndFinally,
+            Instruction::EndFinally,
+            Instruction::Return,
+        ]);
+        body.data_sections.push(DataSection::ExceptionHandlers(vec![Exception {
+            kind,
+            try_offset,
+            try_length,
+            handler_offset,
+            handler_length,
+        }]));
+        body
+    };
+
+    for (regions, kind, index, max) in [
+        ([4, 0, 1, 1], "exception try start", 4, 3),
+        ([usize::MAX, 1, 1, 1], "exception try start", usize::MAX, 3),
+        ([0, 5, 1, 1], "exception try end", 5, 4),
+        ([1, usize::MAX, 1, 1], "exception try end", usize::MAX, 4),
+        ([0, 1, 4, 0], "exception handler start", 4, 3),
+        ([0, 1, 1, 4], "exception handler end", 5, 4),
+        ([0, 1, 1, usize::MAX], "exception handler end", usize::MAX, 4),
+    ] {
+        assert_out_of_range(write(ExceptionKind::Finally, regions), kind, index, max);
+    }
+    for offset in [4, usize::MAX] {
+        assert_out_of_range(
+            write(ExceptionKind::Filter { offset }, [0, 1, 2, 1]),
+            "exception filter start",
+            offset,
+            3,
+        );
+    }
+
+    let mut empty = body::Method::new(vec![]);
+    empty.data_sections = write(ExceptionKind::Finally, [0, 0, 0, 0]).data_sections;
+    assert_out_of_range(empty, "exception try start", 0, 0);
+
+    // Both regions can end where the body does.
+    for regions in [[0, 4, 1, 3], [3, 1, 3, 1]] {
+        let bytes = write_body(write(ExceptionKind::Finally, regions));
+        assert_roundtrip(&bytes, |m| {
+            let DataSection::ExceptionHandlers(es) = &m.data_sections[0] else {
+                panic!()
+            };
+            let e = &es[0];
+            assert_eq!(
+                [e.try_offset, e.try_length, e.handler_offset, e.handler_length],
+                regions
+            );
+        });
+    }
+}
+
+#[test]
+fn branch_targets_outside_the_body_are_errors() {
+    let mut targets = vec![2, usize::MAX];
+    // These wrap to valid instruction indices when truncated to 32 bits.
+    #[cfg(target_pointer_width = "64")]
+    targets.extend([1 << 32, (1 << 32) + 1]);
+    for target in targets {
+        for instruction in [
+            Instruction::Branch(target),
+            Instruction::BranchTruthy(target),
+            Instruction::BranchLess(NumberSign::Unsigned, target),
+            Instruction::Leave(target),
+            Instruction::Switch(vec![0, target]),
+        ] {
+            let body = body::Method::new(vec![instruction, Instruction::Return]);
+            assert_out_of_range(body, "branch target", target, 1);
+        }
+    }
 }

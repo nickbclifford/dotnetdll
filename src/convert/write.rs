@@ -386,6 +386,8 @@ pub struct MethodContext<'a, T, U> {
     pub userstrings: &'a mut UserStringWriter,
     pub user_method: &'a T,
     pub field_source: &'a U,
+    /// Number of instructions in the body being written, which bounds its branch targets.
+    pub instruction_count: usize,
 }
 
 #[tracing::instrument(level = "trace", skip_all)]
@@ -559,26 +561,42 @@ pub fn instruction(
         }};
     }
 
+    let instruction_count = m_ctx.instruction_count;
+    // The binary instruction holds the target index until the writer lays out byte offsets.
+    let branch_target = |target: usize| -> Result<i32> {
+        i32::try_from(target)
+            .ok()
+            .filter(|_| target < instruction_count)
+            .ok_or_else(|| {
+                ResolveError::IndexOutOfRange {
+                    kind: "branch target",
+                    index: target,
+                    max: instruction_count.saturating_sub(1),
+                }
+                .into()
+            })
+    };
+
     Ok(match instruction {
         Add => BInstruction::Add,
         AddOverflow(Signed) => BInstruction::AddOvf,
         AddOverflow(Unsigned) => BInstruction::AddOvfUn,
         And => BInstruction::And,
         ArgumentList => BInstruction::Arglist,
-        BranchEqual(o) => BInstruction::Beq(*o as i32),
-        BranchGreaterOrEqual(Signed, o) => BInstruction::Bge(*o as i32),
-        BranchGreaterOrEqual(Unsigned, o) => BInstruction::BgeUn(*o as i32),
-        BranchGreater(Signed, o) => BInstruction::Bgt(*o as i32),
-        BranchGreater(Unsigned, o) => BInstruction::BgtUn(*o as i32),
-        BranchLessOrEqual(Signed, o) => BInstruction::Ble(*o as i32),
-        BranchLessOrEqual(Unsigned, o) => BInstruction::BleUn(*o as i32),
-        BranchLess(Signed, o) => BInstruction::Blt(*o as i32),
-        BranchLess(Unsigned, o) => BInstruction::BltUn(*o as i32),
-        BranchNotEqual(o) => BInstruction::BneUn(*o as i32),
-        Branch(o) => BInstruction::Br(*o as i32),
+        BranchEqual(o) => BInstruction::Beq(branch_target(*o)?),
+        BranchGreaterOrEqual(Signed, o) => BInstruction::Bge(branch_target(*o)?),
+        BranchGreaterOrEqual(Unsigned, o) => BInstruction::BgeUn(branch_target(*o)?),
+        BranchGreater(Signed, o) => BInstruction::Bgt(branch_target(*o)?),
+        BranchGreater(Unsigned, o) => BInstruction::BgtUn(branch_target(*o)?),
+        BranchLessOrEqual(Signed, o) => BInstruction::Ble(branch_target(*o)?),
+        BranchLessOrEqual(Unsigned, o) => BInstruction::BleUn(branch_target(*o)?),
+        BranchLess(Signed, o) => BInstruction::Blt(branch_target(*o)?),
+        BranchLess(Unsigned, o) => BInstruction::BltUn(branch_target(*o)?),
+        BranchNotEqual(o) => BInstruction::BneUn(branch_target(*o)?),
+        Branch(o) => BInstruction::Br(branch_target(*o)?),
         Breakpoint => BInstruction::Break,
-        BranchFalsy(o) => BInstruction::Brfalse(*o as i32),
-        BranchTruthy(o) => BInstruction::Brtrue(*o as i32),
+        BranchFalsy(o) => BInstruction::Brfalse(branch_target(*o)?),
+        BranchTruthy(o) => BInstruction::Brtrue(branch_target(*o)?),
         Call {
             tail_call: false,
             param0: method,
@@ -696,7 +714,7 @@ pub fn instruction(
         LoadLocal(i) => short!(Ldloc, u8, i),
         LoadLocalAddress(i) => short!(Ldloca, u8, i),
         LoadNull => BInstruction::Ldnull,
-        Leave(o) => BInstruction::Leave(*o as i32),
+        Leave(o) => BInstruction::Leave(branch_target(*o)?),
         LocalMemoryAllocate => BInstruction::Localloc,
         Multiply => BInstruction::Mul,
         MultiplyOverflow(Signed) => BInstruction::MulOvf,
@@ -735,7 +753,7 @@ pub fn instruction(
         Subtract => BInstruction::Sub,
         SubtractOverflow(Signed) => BInstruction::SubOvf,
         SubtractOverflow(Unsigned) => BInstruction::SubOvfUn,
-        Switch(os) => BInstruction::Switch(os.iter().map(|&o| o as i32).collect()),
+        Switch(os) => BInstruction::Switch(os.iter().map(|&o| branch_target(o)).collect::<Result<_>>()?),
         Xor => BInstruction::Xor,
 
         BoxValue(t) => BInstruction::Box(t.as_idx(ctx)?.into()),

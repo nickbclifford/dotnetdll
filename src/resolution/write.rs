@@ -1001,6 +1001,7 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
             userstrings: &mut userstrings,
             user_method: &user_method,
             field_source: &field_source,
+            instruction_count: body.instructions.len(),
         };
 
         let mut instructions: Vec<_> = body
@@ -1096,6 +1097,26 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
 
         let body_size = instructions.iter().map(Instruction::bytesize).sum();
 
+        // Exception regions are instruction indices supplied by the caller, like branch targets.
+        let region_start = |kind: &'static str, index: usize| -> Result<u32> {
+            let offset = offsets.get(index).ok_or(ResolveError::IndexOutOfRange {
+                kind,
+                index,
+                max: offsets.len().saturating_sub(1),
+            })?;
+            Ok(*offset as u32)
+        };
+        let region_length = |kind: &'static str, start: usize, length: usize| -> Result<u32> {
+            // A region can end at the instruction count, one past the last instruction.
+            let end = start.saturating_add(length);
+            let region = instructions.get(start..end).ok_or(ResolveError::IndexOutOfRange {
+                kind,
+                index: end,
+                max: instructions.len(),
+            })?;
+            Ok(region.iter().map(|i| i.bytesize() as u32).sum())
+        };
+
         let mut data_sections: Vec<_> = body
             .data_sections
             .iter()
@@ -1117,19 +1138,15 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
                                         buf.pwrite(index::Token::from(convert::write::index(t, build_ctx!())?), 0)?;
                                         u32::from_le_bytes(buf)
                                     }
-                                    Filter { offset } => offsets[*offset] as u32,
+                                    Filter { offset } => region_start("exception filter start", *offset)?,
                                     _ => 0,
                                 };
 
-                                let convert_pair = |off: usize, len: usize| {
-                                    (
-                                        offsets[off] as u32,
-                                        instructions[off..off + len].iter().map(|i| i.bytesize() as u32).sum(),
-                                    )
-                                };
-
-                                let (try_offset, try_length) = convert_pair(e.try_offset, e.try_length);
-                                let (handler_offset, handler_length) = convert_pair(e.handler_offset, e.handler_length);
+                                let try_offset = region_start("exception try start", e.try_offset)?;
+                                let try_length = region_length("exception try end", e.try_offset, e.try_length)?;
+                                let handler_offset = region_start("exception handler start", e.handler_offset)?;
+                                let handler_length =
+                                    region_length("exception handler end", e.handler_offset, e.handler_length)?;
 
                                 Ok(method::Exception {
                                     flags: match &e.kind {
