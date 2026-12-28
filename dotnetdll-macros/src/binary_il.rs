@@ -205,6 +205,10 @@ pub fn instructions(Instructions { prefixes, normal }: Instructions) -> TokenStr
         base_sizes.insert(id.clone(), (size, num_fields));
     }
 
+    // No instruction accepts the same prefix twice (ECMA-335, III.2), so a longer run than one of
+    // each is malformed. Stopping there bounds the recursion below, whatever the input.
+    let max_prefixes = prefixes.len();
+
     // constructing prefix variants is a lot more complicated
     let prefix_parses = prefixes.iter().map(|v| {
         let (_, byte) = v.discriminant.as_ref().unwrap();
@@ -247,12 +251,20 @@ pub fn instructions(Instructions { prefixes, normal }: Instructions) -> TokenStr
         quote! {
             // match arm inside 0xFE, checks prefix byte
             #byte => {
+                if prefixes == #max_prefixes {
+                    return Err(scroll::Error::Custom(format!(
+                        "more than {} prefixes before one instruction",
+                        #max_prefixes
+                    )));
+                }
                 // if it has any parameters, parse them here
                 #(
                     let #prefix_bindings = InstructionField::parse(from, offset)?;
                 )*
-                // parse a full instruction
-                match from.gread(offset)? {
+                // parse the rest of the instruction, which can start with another prefix
+                let (suffix, size) = Self::parse_after_prefixes(&from[*offset..], prefixes + 1)?;
+                *offset += size;
+                match suffix {
                     // check all valid suffixes
                     #(#normal_suffixes,)*
                     #(#composed_suffixes,)*
@@ -433,12 +445,9 @@ pub fn instructions(Instructions { prefixes, normal }: Instructions) -> TokenStr
                     #(#bytesize),*
                 }
             }
-        }
 
-        impl scroll::ctx::TryFromCtx<'_> for Instruction {
-            type Error = scroll::Error;
-
-            fn try_from_ctx(from: &[u8], (): ()) -> Result<(Self, usize), Self::Error> {
+            // `prefixes` is the number of prefixes already read for this instruction
+            fn parse_after_prefixes(from: &[u8], prefixes: usize) -> scroll::Result<(Self, usize)> {
                 let offset = &mut 0;
 
                 let val = match from.gread_with::<u8>(offset, scroll::LE)? {
@@ -462,6 +471,14 @@ pub fn instructions(Instructions { prefixes, normal }: Instructions) -> TokenStr
                 };
 
                 Ok((val, *offset))
+            }
+        }
+
+        impl scroll::ctx::TryFromCtx<'_> for Instruction {
+            type Error = scroll::Error;
+
+            fn try_from_ctx(from: &[u8], (): ()) -> Result<(Self, usize), Self::Error> {
+                Self::parse_after_prefixes(from, 0)
             }
         }
         impl scroll::ctx::TryIntoCtx<(), scroll_buffer::DynamicBuffer> for Instruction {

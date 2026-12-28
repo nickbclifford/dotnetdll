@@ -173,5 +173,4 @@ impl<'a> CachedStrings<'a> {
 }
 ```
 
-Rust 1.85.1 remains the minimum supported compiler. The `dotnetdll-macros`
-dependency remains at 0.2.2.
+Rust 1.85.1 remains the minimum supported compiler.

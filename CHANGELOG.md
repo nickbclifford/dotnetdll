@@ -44,6 +44,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   for every method. The writer was already correct, so reading an assembly and
   writing it back marked its managed methods as unmanaged, and .NET refused to run
   them. Remove any code that compensates for the inverted value.
+- A long run of instruction prefixes in a method body no longer overflows the stack
+  and aborts the process. ECMA-335 III.2 defines six prefixes and no instruction
+  takes one twice, so decoding returns an error at the seventh. `dotnetdll-macros`
+  generates this parser and must be released with the fix before dotnetdll 0.6.0.
 
 ## [0.5.2] - 2026-12-27
 
