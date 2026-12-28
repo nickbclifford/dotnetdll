@@ -149,10 +149,10 @@ The offsets do not follow edits. Set the field to `None` after changing
 `instructions`. The writer ignores it and lays out its own offsets, which can differ
 even for an unedited body because it chooses between short and long encodings itself.
 
-## New fields for metadata flags
+## New fields for metadata that used to be dropped
 
-These flags used to be dropped when an assembly was read, and so were missing when it
-was written back. They now have public fields:
+This information used to be dropped when an assembly was read, and so was missing when it
+was written back. It now has public fields:
 
 | Type | New field | Value that keeps the old behavior |
 | --- | --- | --- |
@@ -160,6 +160,7 @@ was written back. They now have public fields:
 | `PInvoke` | `best_fit_mapping`, `throw_on_unmappable_char` | `None` |
 | `generic::SpecialConstraint` | `allow_by_ref_like` | `false` |
 | `ExplicitLayout` | `packing_size` | `0` |
+| `ExternalFieldReference` | `by_ref` | `false` |
 
 The constructors and `Default` set those values. Code that builds one of
 these types with a struct literal that lists every field must add them:

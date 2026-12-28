@@ -1995,6 +1995,7 @@ fn decode_member_refs<'a>(
                     parent,
                     name,
                     custom_modifiers,
+                    by_ref: field_sig.by_ref,
                     field_type,
                 }))
             } else {

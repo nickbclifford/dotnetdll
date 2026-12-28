@@ -290,7 +290,7 @@ pub fn field_def(f: &Field, ctx: &mut Context) -> Result<Blob> {
 fn field_ref_sig(f: &ExternalFieldReference, ctx: &mut Context) -> Result<FieldSig> {
     Ok(FieldSig {
         custom_modifiers: custom_modifiers(&f.custom_modifiers),
-        by_ref: false,
+        by_ref: f.by_ref,
         field_type: f.field_type.as_sig(ctx)?,
     })
 }

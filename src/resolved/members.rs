@@ -312,6 +312,8 @@ pub struct ExternalFieldReference<'a> {
     pub name: Cow<'a, str>,
     /// Custom type modifiers associated with the field's type.
     pub custom_modifiers: Vec<CustomTypeModifier>,
+    /// Specifies if this is a `ref` field. See [`Field::by_ref`].
+    pub by_ref: bool,
     /// Type of the field.
     pub field_type: MemberType,
 }
@@ -324,6 +326,7 @@ impl<'a> ExternalFieldReference<'a> {
             parent,
             name,
             custom_modifiers: vec![],
+            by_ref: false,
             field_type,
         }
     }

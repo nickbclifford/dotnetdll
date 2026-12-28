@@ -34,6 +34,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   take it into account.
 - `ExplicitLayout::packing_size` holds `StructLayout.Pack` of a type with an explicit layout,
   which used to be lost when an assembly was read and written back.
+- `ExternalFieldReference::by_ref` tells whether the field is a `ref` field, like
+  `Field::by_ref`. C# refers to the fields of a generic `ref struct` this way. The
+  information used to be lost when an assembly was read and written back.
 
 ### Changed
 
@@ -59,6 +62,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   `allow_by_ref_like: false` or `..Default::default()`.
 - **Breaking:** `ExplicitLayout` has a new public field. Struct literals must add
   `packing_size: 0`, and patterns that list every field must add it or `..`.
+- **Breaking:** `ExternalFieldReference` has a new public field. Struct literals must add
+  `by_ref: false`.
 
 ### Fixed
 

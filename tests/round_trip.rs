@@ -1,5 +1,5 @@
 //! Writing a resolution and reading it back, without a change in between.
-use dotnetdll::prelude::*;
+use dotnetdll::{binary::heap::Reader, prelude::*};
 
 #[path = "round-trip/differences.rs"]
 mod differences;
@@ -420,4 +420,21 @@ fn unknown_type_layouts_are_errors() {
     let bytes = patch(&bytes, &flags.to_le_bytes(), &(flags | 0x18).to_le_bytes());
     let error = Resolution::parse(&bytes, ReadOptions::new()).unwrap_err();
     assert!(error.to_string().contains("type layout"), "{error}");
+}
+
+#[test]
+fn references_to_ref_fields_survive_a_read_and_rewrite() {
+    let (mut res, object) = module();
+    let parent = FieldReferenceParent::Type(named(object));
+    res.push_field_reference(ExternalFieldReference::new(parent, ctype! { long[] }, "Subject".into()));
+    let bytes = res.write(WriteOptions::default()).unwrap();
+    // FIELD SZARRAY I8 becomes FIELD BYREF I8, after the length of the blob.
+    let bytes = patch(&bytes, &[3, 0x06, 0x1D, 0x0A], &[3, 0x06, 0x10, 0x0A]);
+
+    let signature = |bytes: &[u8]| {
+        let dll = DLL::parse(bytes).unwrap();
+        let blobs = dll.get_all_streams().unwrap().1;
+        blobs.at_index(tables(bytes).member_ref[0].signature).unwrap().to_vec()
+    };
+    assert_eq!(signature(&rewrite(&bytes)), [0x06, 0x10, 0x0A]);
 }
