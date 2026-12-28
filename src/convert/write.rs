@@ -593,6 +593,7 @@ pub fn instruction(
         CallConstrainedTail(constraint, method) => {
             BInstruction::ConstrainedTailCall(constraint.as_idx(ctx)?.into(), method_source!(method))
         }
+        CallReadonly(method) => BInstruction::ReadonlyCall(method_source!(method)),
         CallIndirect {
             tail_call: false,
             param0: signature,
@@ -753,6 +754,7 @@ pub fn instruction(
         CallVirtualConstrainedTail(constraint, method) => {
             BInstruction::ConstrainedTailCallvirt(constraint.as_idx(ctx)?.into(), method_source!(method))
         }
+        CallVirtualReadonly(method) => BInstruction::ReadonlyCallvirt(method_source!(method)),
         CastClass {
             skip_type_check: false,
             param0: cast_type,

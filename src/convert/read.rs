@@ -1044,6 +1044,8 @@ pub fn instruction<'r>(
             }
         }
         NocheckUnbox(flags, t) => unbox!(t | typecheck check_bitmask!(flags, 0x1)),
+        ReadonlyCall(t) => Instruction::CallReadonly(method_source(t, ctx, m_ctx)?),
+        ReadonlyCallvirt(t) => Instruction::CallVirtualReadonly(method_source(t, ctx, m_ctx)?),
         ReadonlyLdelema(t) => Instruction::LoadElementAddressReadonly(type_token(t, ctx)?),
         TailCall(t) => call!(t | tailcall true),
         TailCalli(t) => calli!(t | tailcall true),

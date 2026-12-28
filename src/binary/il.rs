@@ -8,7 +8,7 @@ instructions! {
         Constrained(Token) = 0x16,
         #[target(Castclass, Unbox, Ldelem*, Stelem*, Ldfld, Stfld, Callvirt, Ldvirtftn)]
         Nocheck(u8) = 0x19,
-        #[target(Ldelema)]
+        #[target(Ldelema, Call, Callvirt)]
         Readonly = 0x1E,
         #[target(Call, Calli, Callvirt)]
         #[compose(ConstrainedCall, ConstrainedCallvirt)]

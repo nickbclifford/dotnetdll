@@ -38,13 +38,38 @@
 //! definitions in Partition III; this API keeps those instruction families typed and
 //! ergonomic without changing their semantics.
 //!
-//! [`Instruction::CallConstrainedTail`] represents a static call with both prefixes.
+//! # Prefixes
 //!
-//! [`Instruction::CallVirtualConstrainedTail`] represents a virtual call with both
-//! `constrained.` and `tail.` prefixes. Its operands are the constraint type and
-//! method, in that order. The reader accepts either prefix order and the writer
-//! emits `constrained.` followed by `tail.`. For either prefix alone, use
-//! [`Instruction::CallVirtualConstrained`] or [`Instruction::CallVirtualTail`].
+//! A prefix and the instruction it applies to are one [`Instruction`], so a prefixed
+//! instruction occupies a single index and a branch to it targets its first prefix.
+//! `unaligned.`, `volatile.` and `no.` are fields of the instruction they modify, as
+//! is `tail.` on [`Instruction::Call`] and [`Instruction::CallIndirect`]. The other
+//! prefixes have their own variants:
+//!
+//! | Prefixes | `call` | `callvirt` | `ldelema` |
+//! |---|---|---|---|
+//! | `constrained.` | [`CallConstrained`](Instruction::CallConstrained) | [`CallVirtualConstrained`](Instruction::CallVirtualConstrained) | |
+//! | `tail.` | [`Call`](Instruction::Call) with `tail_call: true` | [`CallVirtualTail`](Instruction::CallVirtualTail) | |
+//! | `constrained.` and `tail.` | [`CallConstrainedTail`](Instruction::CallConstrainedTail) | [`CallVirtualConstrainedTail`](Instruction::CallVirtualConstrainedTail) | |
+//! | `readonly.` | [`CallReadonly`](Instruction::CallReadonly) | [`CallVirtualReadonly`](Instruction::CallVirtualReadonly) | [`LoadElementAddressReadonly`](Instruction::LoadElementAddressReadonly) |
+//!
+//! The operands of the `constrained.` forms are the constraint type and the method, in
+//! that order. When `constrained.` and `tail.` are combined, the reader accepts either
+//! prefix order and the writer emits `constrained.` followed by `tail.`.
+//!
+//! ## `readonly.` calls
+//!
+//! ECMA-335, III.2.3 allows `readonly.` on a call only when the callee is the special
+//! `Address` method of an array type. Compilers emit it to take the address of an
+//! element of a multidimensional array whose element type is a type parameter. The
+//! reader and writer do not check the callee: code that executes or verifies the
+//! instruction must do so.
+//!
+//! There is no form for `readonly.` together with another prefix. `readonly.` and
+//! `tail.` must each immediately precede the call, and `constrained.` applies to calls
+//! through a managed pointer rather than on an array reference. Reading a body that
+//! combines `readonly.` with another prefix, or puts it before an instruction other than
+//! `call`, `callvirt` or `ldelema`, returns an error.
 //!
 //! # Examples
 //!
@@ -361,6 +386,7 @@ r_instructions! {
     Call(MethodSource),
     CallConstrained(MethodType, MethodSource),
     CallConstrainedTail(MethodType, MethodSource),
+    CallReadonly(MethodSource),
     #[flags(tail_call)]
     CallIndirect(signature::MaybeUnmanagedMethod<MethodType>),
     CompareEqual,
@@ -421,6 +447,7 @@ r_instructions! {
     CallVirtualConstrained(MethodType, MethodSource),
     CallVirtualTail(MethodSource),
     CallVirtualConstrainedTail(MethodType, MethodSource),
+    CallVirtualReadonly(MethodSource),
     #[flags(type)]
     CastClass(MethodType),
     CopyObject(MethodType),
