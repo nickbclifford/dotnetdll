@@ -60,6 +60,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `#GUID` index 0 reads as the all-zero GUID, as in CoreCLR, so a module without an
   MVID can be loaded. It used to panic in debug builds and return an error in
   release builds.
+- `ResolvedDebug::show` prints the rank and bounds of a multidimensional array in
+  ilasm syntax, such as `int[,]` or `int[1...2,6...8]`. It used to print a rank-2
+  array as `int[][]`, which is an array of arrays. C# encodes `int[,]` with explicit
+  zero lower bounds, which print as `int[0...,0...]`.
 
 ## [0.5.2] - 2026-12-27
 

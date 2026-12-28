@@ -207,3 +207,37 @@ fn managed_method_reference_varargs_roundtrip_eager_and_lazy() {
         }
     }
 }
+
+#[test]
+fn arrays_show_their_rank_and_bounds() {
+    use dotnetdll::{binary::signature::encoded::ArrayShape, resolved::ResolvedDebug};
+    let res = Resolution::new(Module::new("arrays.dll"));
+    let show = |element: MethodType, rank, sizes: &[usize], lower_bounds: &[isize]| {
+        let shape = ArrayShape {
+            rank,
+            sizes: sizes.to_vec(),
+            lower_bounds: lower_bounds.to_vec(),
+        };
+        MethodType::from(BaseType::Array(element, shape)).show(&res)
+    };
+    let int = || MethodType::from(BaseType::Int32);
+
+    // The expected bounds are what ildasm prints for the same shapes.
+    for (rank, sizes, lower_bounds, expected) in [
+        (1, &[][..], &[][..], "int[...]"),
+        (2, &[], &[], "int[,]"),
+        (7, &[], &[], "int[,,,,,,]"),
+        // C# encodes int[,] with explicit zero lower bounds.
+        (2, &[], &[0, 0], "int[0...,0...]"),
+        (1, &[3], &[], "int[3]"),
+        (6, &[4, 3], &[0, 0], "int[4,3,,,,]"),
+        (2, &[2, 3], &[1, 6], "int[1...2,6...8]"),
+        (4, &[5, 3], &[0, 3], "int[5,3...5,,]"),
+        (2, &[2], &[-1, -5], "int[-1...0,-5...]"),
+    ] {
+        assert_eq!(show(int(), rank, sizes, lower_bounds), expected);
+    }
+
+    let vector = BaseType::Vector(vec![], int()).into();
+    assert_eq!(show(vector, 2, &[], &[]), "int[][,]");
+}

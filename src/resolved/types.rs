@@ -891,6 +891,23 @@ pub enum BaseType<EnclosingType> {
     /// Equivalent to C#'s `delegate*<T..., R>` type.
     FunctionPointer(MaybeUnmanagedMethod<EnclosingType>),
 }
+/// Formats the dimensions of an array as ildasm does, using the `Bound` syntax of ECMA-335, II.14.2.
+fn show_bounds(shape: &ArrayShape) -> String {
+    if shape.rank == 1 && shape.sizes.is_empty() && shape.lower_bounds.is_empty() {
+        // Empty brackets would denote a vector.
+        return "...".to_string();
+    }
+    (0..shape.rank)
+        .map(|i| match (shape.lower_bounds.get(i), shape.sizes.get(i)) {
+            (None | Some(0), Some(size)) => size.to_string(),
+            (Some(lower), Some(size)) => format!("{lower}...{}", *lower as i128 + *size as i128 - 1),
+            (Some(lower), None) => format!("{lower}..."),
+            (None, None) => String::new(),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 impl<T: ResolvedDebug> ResolvedDebug for BaseType<T> {
     fn show(&self, res: &Resolution) -> String {
         use super::signature::StandAloneCallingConvention::*;
@@ -927,7 +944,7 @@ impl<T: ResolvedDebug> ResolvedDebug for BaseType<T> {
             Object => "object".to_string(),
             String => "string".to_string(),
             Vector(_, t) => format!("{}[]", t.show(res)),
-            Array(t, shape) => format!("{}{}", t.show(res), "[]".repeat(shape.rank)), // can't be bothered to do explicit dimensions atm
+            Array(t, shape) => format!("{}[{}]", t.show(res), show_bounds(shape)),
             ValuePointer(_, opt) => match opt {
                 Some(t) => format!("{}*", t.show(res)),
                 None => "void*".to_string(),
