@@ -24,7 +24,7 @@ use crate::resolved::{
     },
     resource::{Implementation, Visibility},
     signature::CallingConvention,
-    types::{Layout, ResolutionScope, TypeImplementation},
+    types::{Layout, ResolutionScope, TypeImplementation, ValueKind},
 };
 use object::{
     endian::{LittleEndian, U32Bytes},
@@ -598,8 +598,10 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
             },
             type_name: heap_idx!(strings, t.name),
             type_namespace: opt_heap!(strings, t.namespace),
+            // Base types and interfaces are never value types. A TypeSource does not say so, but the
+            // signature of a generic instantiation has to.
             extends: match &t.extends {
-                Some(t) => convert::write::source_index(None, t, build_ctx!())?,
+                Some(t) => convert::write::source_index(Some(ValueKind::Class), t, build_ctx!())?,
                 None => index::TypeDefOrRef::Null,
             },
             // for some reason, things break if I use 0 for null index instead of 1
@@ -621,7 +623,7 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
             let impl_idx = tables.interface_impl.len() + 1;
             tables.interface_impl.push(InterfaceImpl {
                 class: simple_idx,
-                interface: convert::write::source_index(None, i, build_ctx!())?,
+                interface: convert::write::source_index(Some(ValueKind::Class), i, build_ctx!())?,
             });
             write_attrs!(attrs, InterfaceImpl(impl_idx));
         }

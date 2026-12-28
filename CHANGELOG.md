@@ -74,6 +74,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - `Property::runtime_special_name` reads `RTSpecialName` (0x0400), as ECMA-335
   II.23.1.14 defines and as the writer writes it. It used to read `HasDefault` (0x1000), so it
   was true for properties with a default value and false for those with the flag.
+- A type that extends or implements a generic instantiation, such as `IEnumerable<int>`,
+  can be written. It used to fail with "attempted to use type of unknown value kind
+  inside a signature".
 
 ## [0.5.2] - 2026-12-27
 

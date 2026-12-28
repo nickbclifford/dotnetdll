@@ -131,3 +131,19 @@ fn members_keep_their_special_name_flags() {
     let flags: Vec<_> = tables(&bytes).property.iter().map(|p| p.flags).collect();
     assert_eq!(flags, [0, 0x1000, 0x0200, 0x0400, 0x1600]);
 }
+
+#[test]
+fn generic_base_types_and_interfaces_can_be_written() {
+    let (mut res, object) = module();
+    let base = res.push_type_definition(TypeDefinition::new(None, "Base`1"));
+    res[base].generic_parameters.push(generic::Generic::new("T"));
+    res[base].set_extends(object);
+    let interface = res.push_type_definition(TypeDefinition::new(None, "IInterface`1"));
+    res[interface].generic_parameters.push(generic::Generic::new("T"));
+    res[interface].flags.kind = Kind::Interface;
+
+    let derived = res.push_type_definition(TypeDefinition::new(None, "Derived"));
+    res[derived].set_extends(TypeSource::generic(base, vec![ctype! { int }]));
+    res[derived].add_implementation(TypeSource::generic(interface, vec![ctype! { string }]));
+    assert_round_trips(&res);
+}
