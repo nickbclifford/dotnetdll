@@ -28,6 +28,23 @@ fn tables(bytes: &[u8]) -> dotnetdll::binary::metadata::table::Tables {
     DLL::parse(bytes).unwrap().get_logical_metadata().unwrap().tables
 }
 
+/// A type that is only named by a token, which does not say whether it is a class.
+fn named<T>(ty: TypeRefIndex) -> T
+where
+    BaseType<T>: Into<T>,
+{
+    BaseType::from(TypeSource::from(ty)).into()
+}
+
+fn method(name: &'static str) -> Method<'static> {
+    Method::new(
+        Accessibility::Public,
+        msig! { static void () },
+        name,
+        Some(body::Method::new(vec![Instruction::Return])),
+    )
+}
+
 #[test]
 fn nested_types_keep_their_enclosing_type() {
     let (mut res, object) = module();
@@ -68,4 +85,49 @@ fn files_keep_whether_they_contain_metadata() {
     // ContainsMetaData is zero and ContainsNoMetaData is 1 (ECMA-335, II.23.1.6).
     let flags: Vec<_> = tables(&bytes).file.iter().map(|f| f.flags).collect();
     assert_eq!(flags, [0, 1]);
+}
+
+#[test]
+fn members_keep_their_special_name_flags() {
+    let (mut res, object) = module();
+    let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+    for (name, special_name, runtime_special_name, default) in [
+        ("Neither", false, false, None),
+        ("Default", false, false, Some(Constant::Int32(1))),
+        ("Special", true, false, None),
+        ("RuntimeSpecial", false, true, None),
+        ("All", true, true, Some(Constant::Int32(1))),
+    ] {
+        res.push_field(
+            owner,
+            Field {
+                special_name,
+                runtime_special_name,
+                default: default.clone(),
+                ..Field::static_member(Accessibility::Public, name, ctype! { int })
+            },
+        );
+        res.push_property(
+            owner,
+            Property {
+                special_name,
+                runtime_special_name,
+                default,
+                ..Property::new(true, name, Parameter::value(ctype! { int }))
+            },
+        );
+        res.push_event(
+            owner,
+            Event {
+                special_name,
+                runtime_special_name,
+                ..Event::new(name, named(object), method("add"), method("remove"))
+            },
+        );
+    }
+
+    let bytes = assert_round_trips(&res);
+    // II.23.1.14: SpecialName is 0x0200, RTSpecialName is 0x0400 and HasDefault is 0x1000.
+    let flags: Vec<_> = tables(&bytes).property.iter().map(|p| p.flags).collect();
+    assert_eq!(flags, [0, 0x1000, 0x0200, 0x0400, 0x1600]);
 }

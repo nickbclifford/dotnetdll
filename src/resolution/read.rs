@@ -1374,7 +1374,7 @@ fn decode_properties<'a>(
                     property_type,
                     parameters,
                     special_name: check_bitmask!(prop.flags, 0x200),
-                    runtime_special_name: check_bitmask!(prop.flags, 0x1000),
+                    runtime_special_name: check_bitmask!(prop.flags, 0x400),
                     default: None,
                 });
 

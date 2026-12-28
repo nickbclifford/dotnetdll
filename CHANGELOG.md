@@ -71,6 +71,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - The writer sets `ContainsNoMetaData` (0x0001) on files whose `File::has_metadata` is
   false, as ECMA-335 II.23.1.6 defines and as the reader expects. It used to set the
   flag on files that do contain metadata.
+- `Property::runtime_special_name` reads `RTSpecialName` (0x0400), as ECMA-335
+  II.23.1.14 defines and as the writer writes it. It used to read `HasDefault` (0x1000), so it
+  was true for properties with a default value and false for those with the flag.
 
 ## [0.5.2] - 2026-12-27
 
