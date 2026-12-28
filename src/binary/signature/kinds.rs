@@ -834,6 +834,7 @@ try_into_ctx!(MarshalSpec, |self, into| {
             length_parameter,
             additional_elements,
         } => {
+            into.gwrite_with(NATIVE_TYPE_ARRAY, offset, scroll::LE)?;
             match element_type {
                 Some(t) => into.gwrite(t, offset)?,
                 None => into.gwrite_with(NATIVE_TYPE_MAX, offset, scroll::LE)?,

@@ -292,3 +292,28 @@ fn field_data_has_the_size_of_the_field_and_is_aligned() {
         assert_eq!(row.rva % 8, 0);
     }
 }
+
+#[test]
+fn array_marshalling_descriptors_round_trip() {
+    let (mut res, _) = module();
+    let mut subject = method("Subject");
+    let element_type = Some(NativeIntrinsic::Int32);
+    for (element_type, length_parameter, additional_elements) in [
+        (None, None, None),
+        (element_type, None, None),
+        (element_type, Some(1), None),
+        (element_type, Some(0), Some(200)),
+    ] {
+        subject.signature.parameters.push(Parameter::value(ctype! { int[] }));
+        subject
+            .parameter_metadata
+            .push(Some(ParameterMetadata::marshal(MarshalSpec::Array {
+                element_type,
+                length_parameter,
+                additional_elements,
+            })));
+    }
+    let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+    res.push_method(owner, subject);
+    assert_round_trips(&res);
+}

@@ -97,6 +97,9 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   in place, which needs the alignment of the element type.
 - `Constraint::custom_modifiers` is written when the constraint is not a generic type. The
   modifiers were dropped, so `where T : unmanaged` in C# became `where T : struct`.
+- `MarshalSpec::Array` is written with the `NATIVE_TYPE_ARRAY` tag (0x2A) that ECMA-335
+  II.23.4 requires. Without it, the descriptor could not be read back, or was read as its
+  element type.
 
 ## [0.5.2] - 2026-12-27
 
