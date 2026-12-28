@@ -414,6 +414,12 @@ pub fn instructions(Instructions { prefixes, normal }: Instructions) -> TokenStr
         impl InstructionField for Vec<i32> {
             fn parse(from: &[u8], offset: &mut usize) -> scroll::Result<Self> {
                 let num: u32 = from.gread_with(offset, scroll::LE)?;
+                // The count is not trusted: the whole table has to be there before it is allocated.
+                let size = (num as usize).saturating_mul(size_of::<i32>());
+                let len = from.len() - *offset;
+                if size > len {
+                    return Err(scroll::Error::TooBig { size, len });
+                }
                 let mut result = vec![0i32; num as usize];
                 from.gread_inout_with(offset, &mut result, scroll::LE)?;
                 Ok(result)

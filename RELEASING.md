@@ -1,8 +1,18 @@
 # Releasing dotnetdll
 
-The root crate and `dotnetdll-macros` have independent versions. Publish the macros
-crate first only when its version changes; dotnetdll 0.5.0 uses the already
-published macros 0.2.1. Do not publish the example or research packages.
+The root crate and `dotnetdll-macros` have independent versions. When the macros crate
+has changed since its last release, publish it first, and then raise the
+`dotnetdll-macros` requirement in the root `Cargo.toml` to that version. Without the
+higher requirement, a user's lockfile can keep the old macros. Do not publish the
+example or research packages.
+
+This applies to dotnetdll 0.6.0. The IL parser that `dotnetdll-macros` generates has
+two fixes that are not in the published 0.2.2: a limit on instruction prefixes and a
+limit on the allocation for a `switch` table.
+
+1. Release `dotnetdll-macros` with a new patch version.
+2. Set the root requirement to that version and update both lockfiles.
+3. Release dotnetdll 0.6.0.
 
 ## Prepare the release commit
 
@@ -21,7 +31,7 @@ Run the self-contained checks on Rust 1.85.1:
 ```bash
 cargo +1.85.1 fmt --all -- --check
 cargo +1.85.1 check --workspace --all-targets --all-features --locked
-cargo +1.85.1 test --locked --test owned_heap_values --test deferred_method_bodies --test constrained_tail --test runtime_async --test readonly_call --test instruction_offsets --test method_impl_flags --test il_prefixes --test round_trip
+cargo +1.85.1 test --locked --test owned_heap_values --test deferred_method_bodies --test constrained_tail --test runtime_async --test readonly_call --test instruction_offsets --test method_impl_flags --test il_prefixes --test round_trip --test bounded_allocations
 cargo +1.85.1 test --doc --locked
 cargo +1.85.1 doc --no-deps --all-features --locked
 ```
