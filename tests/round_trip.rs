@@ -1,9 +1,15 @@
 //! Writing a resolution and reading it back, without a change in between.
+//!
+//! The tests of compiled assemblies need a .NET SDK and do nothing without one.
 use dotnetdll::{binary::heap::Reader, prelude::*};
 
 #[path = "round-trip/differences.rs"]
 mod differences;
-use differences::differences;
+use differences::{differences, row_differences};
+use std::{
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
 
 /// A module with one external assembly, and a type reference for tests that need a base type.
 fn module() -> (Resolution<'static>, TypeRefIndex) {
@@ -437,4 +443,106 @@ fn references_to_ref_fields_survive_a_read_and_rewrite() {
         blobs.at_index(tables(bytes).member_ref[0].signature).unwrap().to_vec()
     };
     assert_eq!(signature(&rewrite(&bytes)), [0x06, 0x10, 0x0A]);
+}
+
+/// Runs `dotnet`, or returns `None` if it is not installed.
+fn dotnet(dir: &Path, args: &[&str]) -> Option<Output> {
+    let output = Command::new("dotnet").args(args).current_dir(dir).output().ok()?;
+    Some(output)
+}
+
+#[track_caller]
+fn stdout(output: Output) -> String {
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        output.status.success(),
+        "{}\n{text}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    text
+}
+
+/// Rewrites a compiled assembly and compares both the resolutions and the metadata tables.
+#[track_caller]
+fn assert_rewrites_unchanged(path: &Path, opts: WriteOptions) -> Vec<u8> {
+    let bytes = std::fs::read(path).unwrap();
+    let original = Resolution::parse(&bytes, ReadOptions::new()).unwrap();
+    let rewritten = original.write(opts).unwrap();
+    let parsed = Resolution::parse(&rewritten, ReadOptions::new()).unwrap();
+
+    let mut found = differences(&original, &parsed);
+    found.extend(row_differences(&bytes, &rewritten));
+    assert!(found.is_empty(), "{}:\n{}", path.display(), found.join("\n"));
+    rewritten
+}
+
+#[test]
+fn compiled_program_does_the_same_after_an_unchanged_rewrite_when_dotnet_is_available() {
+    let dir = tempfile::tempdir().unwrap();
+    // `dotnet` without an SDK has no version to report.
+    let Some(major) = dotnet(dir.path(), &["--version"]).and_then(|v| {
+        String::from_utf8_lossy(&v.stdout)
+            .split('.')
+            .next()?
+            .parse::<u32>()
+            .ok()
+    }) else {
+        return;
+    };
+    std::fs::write(
+        dir.path().join("probe.csproj"),
+        format!(
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework><LangVersion>13</LangVersion><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks><NuGetAudit>false</NuGetAudit><UseAppHost>false</UseAppHost></PropertyGroup></Project>"#
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("Program.cs"), include_str!("round-trip/Program.cs")).unwrap();
+    let build = [
+        "build",
+        "probe.csproj",
+        "--nologo",
+        "--ignore-failed-sources",
+        "-o",
+        "out",
+    ];
+    stdout(dotnet(dir.path(), &build).unwrap());
+
+    let run = || stdout(dotnet(dir.path(), &["out/probe.dll"]).unwrap());
+    let expected = run();
+    assert!(expected.starts_with("21 22 23\n"), "{expected}");
+
+    let path = dir.path().join("out/probe.dll");
+    let rewritten = assert_rewrites_unchanged(
+        &path,
+        WriteOptions {
+            is_32_bit: false,
+            is_executable: true,
+        },
+    );
+    std::fs::write(&path, rewritten).unwrap();
+    let actual = run();
+    for (expected, actual) in expected.lines().zip(actual.lines()) {
+        assert_eq!(expected, actual);
+    }
+    assert_eq!(expected.len(), actual.len());
+}
+
+#[test]
+fn framework_assembly_rewrites_unchanged_when_dotnet_is_available() {
+    // Lines look like `Microsoft.NETCore.App 10.0.16 [/usr/share/dotnet/shared/Microsoft.NETCore.App]`.
+    let Some(runtimes) = dotnet(Path::new("."), &["--list-runtimes"]) else {
+        return;
+    };
+    for line in String::from_utf8_lossy(&runtimes.stdout).lines() {
+        let mut parts = line.splitn(3, ' ');
+        let (Some("Microsoft.NETCore.App"), Some(version), Some(root)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let dir = PathBuf::from(root.trim_matches(['[', ']'])).join(version);
+        for name in ["System.Linq.dll", "System.Runtime.InteropServices.dll"] {
+            assert_rewrites_unchanged(&dir.join(name), WriteOptions::default());
+        }
+    }
 }

@@ -173,3 +173,110 @@ impl Differences {
         }
     }
 }
+
+/// Describes the rows whose flags, or whose data outside the resolved model, are not the same in two
+/// images. Comparing resolved models cannot find what the reader drops. Rows are matched by name and
+/// not by position, because the writer places accessors after the other methods of a type.
+pub fn row_differences(expected: &[u8], actual: &[u8]) -> Vec<String> {
+    let (mut expected, actual) = (rows(expected), rows(actual));
+    let mut added = vec![];
+    for row in actual {
+        match expected.iter().position(|r| *r == row) {
+            Some(i) => {
+                expected.swap_remove(i);
+            }
+            None => added.push(format!("added {row}")),
+        }
+    }
+    expected.into_iter().map(|r| format!("lost {r}")).chain(added).collect()
+}
+
+fn rows(bytes: &[u8]) -> Vec<String> {
+    use dotnetdll::binary::{heap::Reader, metadata::index};
+
+    let dll = DLL::parse(bytes).unwrap();
+    let (strings, blobs, _, _, logical) = dll.get_all_streams().unwrap();
+    let t = logical.tables;
+    let name = |i: index::String| strings.at_index(i).unwrap();
+    let method = |i: usize| name(t.method_def[i - 1].name);
+    let field = |i: usize| name(t.field[i - 1].name);
+    let ty = |i: usize| name(t.type_def[i - 1].type_name);
+
+    let mut rows = vec![];
+    macro_rules! table {
+        ($table:ident, |$r:ident| $($arg:tt)*) => {
+            for $r in &t.$table {
+                rows.push(format!("{}: {}", stringify!($table), format!($($arg)*)));
+            }
+        };
+    }
+    table!(assembly, |r| "{} {:#06x} {:#06x}", name(r.name), r.flags, r.hash_alg_id);
+    table!(assembly_ref, |r| "{} {:#06x}", name(r.name), r.flags);
+    table!(file, |r| "{} {:#x}", name(r.name), r.flags);
+    table!(
+        exported_type,
+        |r| "{} {:#010x} {:#x}",
+        name(r.type_name),
+        r.flags,
+        r.type_def_id
+    );
+    table!(manifest_resource, |r| "{} {:#x}", name(r.name), r.flags);
+    table!(type_def, |r| "{} {:#010x}", name(r.type_name), r.flags);
+    table!(
+        class_layout,
+        |r| "{} pack {} size {}",
+        ty(r.parent.0),
+        r.packing_size,
+        r.class_size
+    );
+    table!(field, |r| "{} {:#06x}", name(r.name), r.flags);
+    table!(field_layout, |r| "{} {}", field(r.field.0), r.offset);
+    table!(
+        method_def,
+        |r| "{} {:#06x} impl {:#06x}",
+        name(r.name),
+        r.flags,
+        r.impl_flags
+    );
+    table!(param, |r| "{} {} {:#06x}", name(r.name), r.sequence, r.flags);
+    table!(property, |r| "{} {:#06x}", name(r.name), r.flags);
+    table!(event, |r| "{} {:#06x}", name(r.name), r.event_flags);
+    table!(generic_param, |r| "{} {} {:#06x}", name(r.name), r.number, r.flags);
+    table!(impl_map, |r| "{} {:#06x}", name(r.import_name), r.mapping_flags);
+    table!(method_semantics, |r| "{} {:#x}", method(r.method.0), r.semantics);
+    table!(
+        constant,
+        |r| "{:#x} {:02x?}",
+        r.constant_type,
+        blobs.at_index(r.value).unwrap()
+    );
+    table!(field_marshal, |r| "{:02x?}", blobs.at_index(r.native_type).unwrap());
+    table!(
+        decl_security,
+        |r| "{} {:02x?}",
+        r.action,
+        blobs.at_index(r.permission_set).unwrap()
+    );
+    table!(
+        custom_attribute,
+        |r| "{} {:02x?}",
+        kind(&r.parent),
+        blobs.at_index(r.value).unwrap()
+    );
+
+    /// The name of the table an attribute is on, without the row, which can move.
+    fn kind(parent: &index::HasCustomAttribute) -> String {
+        format!("{parent:?}").split('(').next().unwrap().to_string()
+    }
+    for (table, count) in [
+        ("member_ref", t.member_ref.len()),
+        ("interface_impl", t.interface_impl.len()),
+        ("nested_class", t.nested_class.len()),
+        ("method_impl", t.method_impl.len()),
+        ("generic_param_constraint", t.generic_param_constraint.len()),
+        ("field_rva", t.field_rva.len()),
+    ] {
+        rows.push(format!("{table}: {count} rows"));
+    }
+    rows
+}

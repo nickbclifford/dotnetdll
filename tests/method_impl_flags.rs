@@ -110,8 +110,7 @@ fn compiled_assembly_executes_after_an_unchanged_rewrite_when_dotnet_is_availabl
         ),
     )
     .unwrap();
-    // The runtime implements the delegate's methods; everything else has an IL body. A lambda or a
-    // static method group would add a nested type, whose enclosing type the writer gets wrong.
+    // The runtime implements the delegate's methods; everything else has an IL body.
     std::fs::write(
         dir.path().join("probe.cs"),
         r#"
@@ -133,7 +132,7 @@ public static class Probe
         var counter = new Counter();
         try
         {
-            counter.Add(Apply(counter.Double, 20));
+            counter.Add(Apply(value => counter.Double(value), 20));
             throw new System.InvalidOperationException("caught");
         }
         catch (System.InvalidOperationException e)
