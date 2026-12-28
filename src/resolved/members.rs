@@ -227,6 +227,10 @@ pub struct Field<'a> {
     /// Specifies the custom marshaling behavior of the field, if defined.
     pub marshal: Option<MarshalSpec>,
     /// If the field was declared with data directly embedded in the DLL file, specifies the field's initial byte value.
+    ///
+    /// The file does not store the length. When reading, it is the size of the field's type if that is a
+    /// primitive type of a fixed size or a type in this module with an explicit `class_size`, and
+    /// otherwise everything up to the end of the section that holds the data.
     pub initial_value: Option<Cow<'a, [u8]>>,
 }
 

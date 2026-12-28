@@ -35,6 +35,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   field must add it or `..`.
 - **Breaking:** `binary::heap::Reader` and `binary::heap::Writer` are sealed and
   cannot be implemented outside the crate. Calling them is unaffected.
+- `Field::initial_value` ends at the size of the field's type when that is a primitive
+  type of a fixed size or a type in the same module with an explicit `class_size`, as C#
+  emits for array and span data. It used to hold everything up to the end of the section, so
+  each read and rewrite made the file larger.
 
 ### Fixed
 
@@ -89,6 +93,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - The interfaces of a type are written in the order of `TypeDefinition::implements`. They used
   to be sorted by their metadata index. The order decides between variant
   interfaces (ECMA-335 II.12.2).
+- The writer aligns `Field::initial_value` data to 8 bytes. C# reads constant spans
+  in place, which needs the alignment of the element type.
 
 ## [0.5.2] - 2026-12-27
 

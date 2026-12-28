@@ -719,6 +719,9 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
             write_default!(f.default, Field(table_idx));
 
             if let Some(v) = &f.initial_value {
+                // Code can read the data in place, as C# does for spans of constants, so it needs the
+                // largest alignment of a primitive type.
+                text.resize(text.len().next_multiple_of(8), 0);
                 tables.field_rva.push(FieldRva {
                     rva: current_rva!(),
                     field: table_idx.into(),

@@ -250,3 +250,30 @@ fn interfaces_keep_their_order_and_attributes() {
     }
     assert_round_trips(&res);
 }
+
+#[test]
+fn field_data_has_the_size_of_the_field_and_is_aligned() {
+    let (mut res, object) = module();
+    let mut block = TypeDefinition::new(None, "Block");
+    block.set_extends(object);
+    block.flags.layout = Layout::Sequential(Some(SequentialLayout {
+        packing_size: 1,
+        class_size: 5,
+    }));
+    let block = res.push_type_definition(block);
+    let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+    for (name, ty, size) in [
+        ("Byte", ctype! { byte }, 1),
+        ("Block", BaseType::valuetype(block).into(), 5),
+        ("Long", ctype! { long }, 8),
+        ("Double", ctype! { double }, 8),
+    ] {
+        let mut field = Field::static_member(Accessibility::Public, name, ty);
+        field.initial_value = Some((1..=size).collect::<Vec<u8>>().into());
+        res.push_field(owner, field);
+    }
+    let bytes = assert_round_trips(&res);
+    for row in tables(&bytes).field_rva {
+        assert_eq!(row.rva % 8, 0);
+    }
+}

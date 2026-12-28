@@ -1195,6 +1195,32 @@ fn decode_methods<'a>(
     })
 }
 
+/// The number of bytes that a field's type takes up in the image, if the module itself says so.
+fn field_data_size(types: &[types::TypeDefinition<'_>], field_type: &types::MemberType) -> Option<usize> {
+    use types::{BaseType::*, Layout, MemberType, TypeSource, UserType};
+
+    let MemberType::Base(base) = field_type else {
+        return None;
+    };
+    match &**base {
+        Boolean | Int8 | UInt8 => Some(1),
+        Char | Int16 | UInt16 => Some(2),
+        Int32 | UInt32 | Float32 => Some(4),
+        Int64 | UInt64 | Float64 => Some(8),
+        Type {
+            source: TypeSource::User(UserType::Definition(t)),
+            ..
+        } => match types.get(t.0)?.flags.layout {
+            Layout::Sequential(Some(l)) => Some(l.class_size),
+            Layout::Explicit(Some(l)) => Some(l.class_size),
+            _ => None,
+        }
+        // Zero means that the size follows from the fields.
+        .filter(|&size| size > 0),
+        _ => None,
+    }
+}
+
 fn get_field_mut<'a, 'r>(types: &'r mut [types::TypeDefinition<'a>], idx: FieldIndex) -> &'r mut members::Field<'a> {
     &mut types[idx.parent_type.0].fields[idx.field]
 }
@@ -2225,7 +2251,12 @@ pub(crate) fn read_impl<'a>(dll: &DLL<'a>, mut opts: Options) -> Result<Resoluti
             .map(|rva| {
                 let idx = rva.field.0 - 1;
                 match fields.get(idx) {
-                    Some(&field) => Ok((field, dll.raw_rva(rva.rva)?.into())),
+                    Some(&field) => {
+                        let data = dll.raw_rva(rva.rva)?;
+                        let field_type = &types[field.parent_type.0].fields[field.field].return_type;
+                        let size = field_data_size(&types, field_type).unwrap_or(data.len());
+                        Ok((field, data[..size.min(data.len())].into()))
+                    }
                     None => Err(resolve_oob(
                         "field RVA parent field",
                         idx,
