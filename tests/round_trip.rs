@@ -112,6 +112,34 @@ fn files_keep_whether_they_contain_metadata() {
 }
 
 #[test]
+fn exported_types_refer_to_a_row_of_the_other_module() {
+    let (mut res, _) = module();
+    res.files.push(File {
+        attributes: vec![],
+        has_metadata: true,
+        name: "code.netmodule".into(),
+        hash_value: vec![].into(),
+    });
+    let file = res.file_index(0).unwrap();
+    // The other module can have more types than this one, which only has <Module>. The index is
+    // that of a type parsed from there, so row 6.
+    let mut other = Resolution::new(Module::new("code.netmodule"));
+    for i in 1..=5 {
+        other.push_type_definition(TypeDefinition::new(None, format!("Type{i}")));
+    }
+    let type_def = other.type_definition_index(5).unwrap();
+    res.exported_types.push(ExportedType {
+        attributes: vec![],
+        flags: TypeDefinition::new(None, "").flags,
+        name: "Type5".into(),
+        namespace: None,
+        implementation: TypeImplementation::ModuleFile { type_def, file },
+    });
+    let bytes = assert_round_trips(&res);
+    assert_eq!(tables(&bytes).exported_type[0].type_def_id, 6);
+}
+
+#[test]
 fn members_keep_their_special_name_flags() {
     let (mut res, object) = module();
     let owner = res.push_type_definition(TypeDefinition::new(None, "Subject"));

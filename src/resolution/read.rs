@@ -703,19 +703,11 @@ fn decode_exported_types<'a>(
                 implementation: match e.implementation {
                     Implementation::File(f) => {
                         let idx = f - 1;
-                        let t_idx = e.type_def_id as usize;
-
                         if idx < files.len() {
                             TypeImplementation::ModuleFile {
-                                type_def: if t_idx < tables.type_def.len() {
-                                    TypeIndex(t_idx)
-                                } else {
-                                    dll_bail!(resolve_oob(
-                                        "exported type definition",
-                                        t_idx,
-                                        tables.type_def.len().saturating_sub(1),
-                                    ));
-                                },
+                                // A row of the other module, so it cannot be checked here. Zero means that
+                                // the file does not say; the runtime then looks for the name.
+                                type_def: TypeIndex((e.type_def_id as usize).saturating_sub(1)),
                                 file: FileIndex(idx),
                             }
                         } else {

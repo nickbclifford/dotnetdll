@@ -150,6 +150,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   malformed count could abort the process.
 - A metadata stream whose offset or size lies outside its section is an error instead of a
   panic.
+- `TypeImplementation::ModuleFile::type_def` is a zero-based index when reading and writing, as
+  documented. It used to be one too high when read and was written one too low. The reader
+  also checked it against the types of the wrong module, so it refused assemblies whose
+  other modules have more types than the main one.
 
 ## [0.5.2] - 2026-12-27
 

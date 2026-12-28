@@ -607,7 +607,8 @@ pub enum TypeImplementation {
     ModuleFile {
         /// The module that the type's implementation resides in.
         file: FileIndex,
-        /// An index into the external module's [`Resolution::type_definitions`] table.
+        /// An index into the external module's [`Resolution::type_definitions`] table. This is only a hint:
+        /// the type's name decides (ECMA-335, II.22.14).
         type_def: TypeIndex,
     },
     /// Indicates that this type was originally defined within the current assembly, but has since moved to an external assembly.

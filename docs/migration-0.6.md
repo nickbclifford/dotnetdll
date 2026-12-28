@@ -93,6 +93,8 @@ These changes compile without edits. Remove code that works around the old value
   reflects the `RTSpecialName` flag.
 - `File::has_metadata` was right when reading but was written inverted. Files are now
   written with the value of the field.
+- `TypeImplementation::ModuleFile { type_def, .. }` counts from zero, like every other
+  `TypeIndex`. It used to hold the metadata row, which counts from one.
 - `Field::initial_value` held everything from the start of the data to the end of the
   section. It now ends at the size of the field's type if that is a primitive type of a
   fixed size or a type in the same module with an explicit `class_size`. In other cases

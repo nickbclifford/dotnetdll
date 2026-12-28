@@ -516,7 +516,7 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
         export.implementation = match e.implementation {
             TypeImplementation::Nested(t) => index::Implementation::ExportedType(t.0 + 1),
             TypeImplementation::ModuleFile { type_def, file } => {
-                export.type_def_id = type_def.0 as u32;
+                export.type_def_id = type_def.0 as u32 + 1;
                 index::Implementation::File(file.0 + 1)
             }
             TypeImplementation::TypeForwarder(a) => {
