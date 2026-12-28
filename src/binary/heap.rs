@@ -345,7 +345,8 @@ heap_writer!(
     ///
     /// See ECMA-335, II.24.2.4.
     UserStringWriter,
-    (vec![0], HashMap::from([(hash(&[] as &Self::Value), 0)])),
+    // The empty blob at index 0 is not a string. CoreCLR rejects a `ldstr` that refers to it.
+    (vec![0], HashMap::new()),
     usize,
     [u16],
     |self, value| {
@@ -416,6 +417,15 @@ mod tests {
         // Nothing follows the entry's length byte.
         assert_eq!(UserStringReader::new(&[0]).at_index(0).unwrap(), []);
         assert!(UserStringReader::new(&[]).at_index(0).is_err());
+    }
+
+    #[test]
+    fn empty_user_strings_have_an_entry_of_their_own() {
+        let mut strings = UserStringWriter::new();
+        // II.24.2.4: even an empty string has a terminal byte, unlike the empty blob at index 0.
+        assert_eq!(strings.write(&[]).unwrap(), 1);
+        assert_eq!(strings.write(&[]).unwrap(), 1);
+        assert_eq!(strings.into_vec(), [0, 1, 0]);
     }
 
     #[test]
