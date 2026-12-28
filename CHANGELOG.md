@@ -81,6 +81,14 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   method lists around them. Their `MethodList` was always 1, so the previous type lost its
   methods and most such modules, including any with an enum after a class, could not
   be read back.
+- Constraints and custom attributes stay on their generic parameter, and custom
+  attributes stay on their interface implementation, generic constraint and security
+  declaration. The writer sorts these tables as ECMA-335 II.22 requires, but did not
+  update the rows that refer to them, so a constraint could move to a parameter
+  of another type or method.
+- The interfaces of a type are written in the order of `TypeDefinition::implements`. They used
+  to be sorted by their metadata index. The order decides between variant
+  interfaces (ECMA-335 II.12.2).
 
 ## [0.5.2] - 2026-12-27
 

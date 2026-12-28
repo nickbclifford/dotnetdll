@@ -248,6 +248,19 @@ fn _write_marshal(
     Ok(())
 }
 
+/// Sorts a table (ECMA-335, II.22) whose rows are referred to from elsewhere. The result holds, for
+/// each index a value was pushed at, the row it has now. Other tables are sorted when serialized.
+fn sort_rows<T: Copy, K: Ord>(rows: &mut Vec<T>, key: impl Fn(&T) -> K) -> Vec<usize> {
+    let mut order: Vec<_> = (0..rows.len()).collect();
+    order.sort_by_key(|&old| key(&rows[old]));
+    let mut moved_to = vec![0; rows.len()];
+    for (new, &old) in order.iter().enumerate() {
+        moved_to[old] = new + 1;
+    }
+    *rows = order.into_iter().map(|old| rows[old]).collect();
+    moved_to
+}
+
 fn type_to_parent(t: &impl convert::TypeKind, ctx: &mut convert::write::Context) -> Result<index::MemberRefParent> {
     Ok(match convert::write::index(t, ctx)? {
         index::TypeDefOrRef::TypeDef(d) => index::MemberRefParent::TypeDef(d),
@@ -1287,6 +1300,27 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
         write_attrs!(r.attributes, TypeRef(idx + 1));
     }
 
+    debug!("sort tables with references to their rows");
+
+    let interface_impl_rows = sort_rows(&mut tables.interface_impl, |r| r.class);
+    let decl_security_rows = sort_rows(&mut tables.decl_security, |r| r.parent);
+    let generic_param_rows = sort_rows(&mut tables.generic_param, |r| (r.owner, r.number));
+    for constraint in &mut tables.generic_param_constraint {
+        constraint.owner = generic_param_rows[constraint.owner.0 - 1].into();
+    }
+    let constraint_rows = sort_rows(&mut tables.generic_param_constraint, |r| r.owner);
+
+    for (_, parent) in &mut attributes {
+        use index::HasCustomAttribute::*;
+        match parent {
+            InterfaceImpl(row) => *row = interface_impl_rows[*row - 1],
+            DeclSecurity(row) => *row = decl_security_rows[*row - 1],
+            GenericParam(row) => *row = generic_param_rows[*row - 1],
+            GenericParamConstraint(row) => *row = constraint_rows[*row - 1],
+            _ => {}
+        }
+    }
+
     debug!("attributes");
 
     tables.custom_attribute.reserve(attributes.len());
@@ -1512,4 +1546,41 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
     writer.write_reloc_section();
 
     Ok(buffer)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::prelude::*;
+
+    #[test]
+    fn attributes_follow_their_security_declarations() {
+        let mut res = Resolution::new(Module::new("security.dll"));
+        let tag = res.push_type_reference(ExternalTypeReference::new(None, "Tag", ResolutionScope::CurrentModule));
+        let tag: MethodType = BaseType::from(TypeSource::from(tag)).into();
+        let constructor = res.push_method_reference(method_ref! { void #tag::.ctor() });
+        let security = |value: u8| {
+            Some(SecurityDeclaration {
+                attributes: vec![Attribute {
+                    constructor: constructor.into(),
+                    value: Some(vec![value].into()),
+                }],
+                action: 8,
+                value: vec![value].into(),
+            })
+        };
+        // The row for the second type is written first, but the first method has a lower coded index.
+        let ty = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+        res[ty].security = security(1);
+        let mut method = Method::new(Accessibility::Public, msig! { static void () }, "M", None);
+        method.security = security(2);
+        let method = res.push_method(ty, method);
+
+        let bytes = res.write(WriteOptions::default()).unwrap();
+        let parsed = Resolution::parse(&bytes, ReadOptions::new()).unwrap();
+        for (declaration, value) in [(&parsed[ty].security, 1), (&parsed[method].security, 2)] {
+            let declaration = declaration.as_ref().unwrap();
+            assert_eq!(*declaration.value, [value]);
+            assert_eq!(declaration.attributes[0].value.as_deref(), Some(&[value][..]));
+        }
+    }
 }

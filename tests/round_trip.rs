@@ -36,6 +36,20 @@ where
     BaseType::from(TypeSource::from(ty)).into()
 }
 
+/// An attribute that differs from another when `tag` does.
+fn attribute(constructor: MethodRefIndex, tag: u8) -> Attribute<'static> {
+    let data = CustomAttributeData {
+        constructor_args: vec![FixedArg::Integral(IntegralParam::Int8(tag as i8))],
+        named_args: vec![],
+    };
+    Attribute::new(constructor.into(), data)
+}
+
+fn attribute_constructor(res: &mut Resolution<'_>, owner: TypeRefIndex) -> MethodRefIndex {
+    let owner: MethodType = named(owner);
+    res.push_method_reference(method_ref! { void #owner::.ctor(sbyte) })
+}
+
 fn method(name: &'static str) -> Method<'static> {
     Method::new(
         Accessibility::Public,
@@ -170,4 +184,69 @@ fn types_without_methods_do_not_take_methods_from_other_types() {
     let bytes = assert_round_trips(&res);
     let lists: Vec<_> = tables(&bytes).type_def.iter().map(|t| t.method_list.0).collect();
     assert_eq!(lists, [1, 1, 3, 3, 4, 5]);
+}
+
+#[test]
+fn constraints_and_attributes_follow_their_generic_parameters() {
+    let (mut res, object) = module();
+    let constructor = attribute_constructor(&mut res, object);
+    let mut references = (0..4).map(|i| {
+        res.push_type_reference(ExternalTypeReference::new(
+            None,
+            format!("Constraint{i}"),
+            ResolutionScope::CurrentModule,
+        ))
+    });
+    let constraints: [_; 4] = std::array::from_fn(|_| references.next().unwrap());
+    drop(references);
+
+    // Rows are sorted by owner, where the method in type 2 has a lower coded index than type 3.
+    for (i, name) in ["First`1", "Second`1"].into_iter().enumerate() {
+        fn parameter<T>(constraint: TypeRefIndex, constructor: MethodRefIndex, tag: u8) -> generic::Generic<'static, T>
+        where
+            BaseType<T>: Into<T>,
+        {
+            let mut parameter = generic::Generic::new("T");
+            parameter.attributes.push(attribute(constructor, tag));
+            parameter.type_constraints.push(generic::Constraint {
+                attributes: vec![attribute(constructor, tag + 1)],
+                custom_modifiers: vec![],
+                constraint_type: named(constraint),
+            });
+            parameter
+        }
+        let tag = i as u8 * 4;
+        let ty = res.push_type_definition(TypeDefinition::new(None, name));
+        let on_type = parameter(constraints[i * 2], constructor, tag);
+        res[ty].generic_parameters.push(on_type);
+        let mut generic = method("Generic");
+        generic.signature.calling_convention = CallingConvention::Generic(1);
+        generic
+            .generic_parameters
+            .push(parameter(constraints[i * 2 + 1], constructor, tag + 2));
+        res.push_method(ty, generic);
+    }
+    assert_round_trips(&res);
+}
+
+#[test]
+fn interfaces_keep_their_order_and_attributes() {
+    let (mut res, object) = module();
+    let constructor = attribute_constructor(&mut res, object);
+    let interfaces: Vec<_> = (0..3)
+        .map(|i| {
+            res.push_type_reference(ExternalTypeReference::new(
+                None,
+                format!("I{i}"),
+                ResolutionScope::CurrentModule,
+            ))
+        })
+        .collect();
+    let ty = res.push_type_definition(TypeDefinition::new(None, "Subject"));
+    for (tag, i) in [2, 0, 1].into_iter().enumerate() {
+        res[ty]
+            .implements
+            .push((vec![attribute(constructor, tag as u8)], TypeSource::from(interfaces[i])));
+    }
+    assert_round_trips(&res);
 }

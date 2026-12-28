@@ -345,7 +345,10 @@ tables! {
     },
     /// `InterfaceImpl` metadata table (`0x09`; `ECMA-335, II.22.23`).
     /// Rows record interface implementations for each class or interface type.
-    InterfaceImpl = 0x09 [sorted by class, interface] {
+    ///
+    /// The standard also sorts them by interface, but it gives the order of a type's rows a meaning
+    /// (`ECMA-335, II.12.2`), so that order is kept as compilers and CoreCLR do.
+    InterfaceImpl = 0x09 [sorted by class] {
         class: index::Simple<TypeDef>,
         interface: index::TypeDefOrRef,
     },
