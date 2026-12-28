@@ -2,7 +2,7 @@ use super::{
     binary::{
         cli::{Header, Metadata, RVASize},
         heap::{BlobReader, GUIDReader, Reader, StringsReader, UserStringReader},
-        metadata, method,
+        metadata, method, stream,
     },
     resolution::{Resolution, read},
 };
@@ -288,13 +288,19 @@ impl<'a> DLL<'a> {
             .ok_or(ParseError::BadStructure("bad stream offset").into())
     }
 
+    fn stream_data(&self, header: &stream::Header) -> Result<&'a [u8]> {
+        let rva = self.cli.metadata.rva.checked_add(header.offset);
+        rva.and_then(|rva| self.sections.pe_data_at(self.buffer, rva))
+            .and_then(|data| data.get(..header.size as usize))
+            .ok_or(ParseError::BadStructure("bad stream offset or size").into())
+    }
+
     fn get_stream(&self, name: &'static str) -> Result<Option<&'a [u8]>> {
         let meta = self.get_cli_metadata()?;
         let Some(header) = meta.stream_headers.iter().find(|h| h.name == name) else {
             return Ok(None);
         };
-        let data = self.raw_rva(self.cli.metadata.rva + header.offset)?;
-        Ok(Some(&data[..header.size as usize]))
+        self.stream_data(header).map(Some)
     }
 
     /// Loads a metadata heap reader for heap type `T`.
@@ -337,8 +343,7 @@ impl<'a> DLL<'a> {
         let mut logical = None;
 
         for header in &meta.stream_headers {
-            let data = self.raw_rva(self.cli.metadata.rva + header.offset)?;
-            let stream = &data[..header.size as usize];
+            let stream = self.stream_data(header)?;
 
             if header.name == <StringsReader<'a> as Reader<'a>>::NAME && strings.is_none() {
                 strings = Some(stream);

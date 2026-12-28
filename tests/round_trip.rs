@@ -1,7 +1,10 @@
 //! Writing a resolution and reading it back, without a change in between.
 //!
 //! The tests of compiled assemblies need a .NET SDK and do nothing without one.
-use dotnetdll::{binary::heap::Reader, prelude::*};
+use dotnetdll::{
+    binary::heap::{Reader, StringsReader},
+    prelude::*,
+};
 
 #[path = "round-trip/differences.rs"]
 mod differences;
@@ -426,6 +429,33 @@ fn unknown_type_layouts_are_errors() {
     let bytes = patch(&bytes, &flags.to_le_bytes(), &(flags | 0x18).to_le_bytes());
     let error = Resolution::parse(&bytes, ReadOptions::new()).unwrap_err();
     assert!(error.to_string().contains("type layout"), "{error}");
+}
+
+#[test]
+fn metadata_streams_outside_the_section_are_errors() {
+    let bytes = module().0.write(WriteOptions::default()).unwrap();
+    for name in ["#~\0\0", "#Strings\0"] {
+        let headers: Vec<_> = (0..bytes.len())
+            .filter(|&i| bytes[i..].starts_with(name.as_bytes()))
+            .collect();
+        let [name_at] = headers[..] else { panic!("{headers:?}") };
+        // The name follows the offset and the size.
+        for (field, at) in [("offset", name_at - 8), ("size", name_at - 4)] {
+            for value in [bytes.len() as u32, u32::MAX] {
+                let mut bytes = bytes.clone();
+                bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+                let failed = std::panic::catch_unwind(|| {
+                    let dll = DLL::parse(&bytes).unwrap();
+                    let stream = match name {
+                        "#Strings\0" => dll.get_heap::<StringsReader>().is_err(),
+                        _ => dll.get_logical_metadata().is_err(),
+                    };
+                    stream && dll.get_all_streams().is_err()
+                });
+                assert_eq!(failed.ok(), Some(true), "{name:?} {field} {value:#x}");
+            }
+        }
+    }
 }
 
 #[test]

@@ -148,6 +148,8 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - Row counts of metadata tables and element counts of property, local variable, generic method
   and generic type signatures no longer reserve more memory than the input could fill. A
   malformed count could abort the process.
+- A metadata stream whose offset or size lies outside its section is an error instead of a
+  panic.
 
 ## [0.5.2] - 2026-12-27
 
