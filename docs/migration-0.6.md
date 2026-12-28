@@ -66,6 +66,25 @@ change for the variants declared after `CallConstrainedTail`. Tables indexed by
 `opcode` and sized by `Instruction::VARIANT_COUNT` need only a rebuild. Do not reuse
 values stored by an earlier version.
 
+## `body_management` on methods read from an image
+
+Earlier versions set `Method::body_management` to `BodyManagement::Unmanaged` for
+managed methods and to `BodyManagement::Managed` for unmanaged ones. The reader now
+follows ECMA-335 II.23.1.11: ordinary IL methods are `Managed`. This compiles without
+changes, so search for uses of the field and remove any inversion:
+
+```rust
+// Before
+let unmanaged = matches!(method.body_management, BodyManagement::Managed);
+
+// After
+let unmanaged = matches!(method.body_management, BodyManagement::Unmanaged);
+```
+
+The writer has not changed. Code that set the field to `Managed` on every method
+before writing an assembly it had read should stop doing so, because that now clears
+the flag on methods that are really unmanaged.
+
 ## Offsets on decoded method bodies
 
 `resolved::body::Method` has a new field, `decoded_offsets`. It is `Some` for a body

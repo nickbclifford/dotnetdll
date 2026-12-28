@@ -6,11 +6,7 @@ use dotnetdll::{
     },
     dll::DLLError,
     prelude::*,
-    resolved::{
-        ResolvedDebug,
-        members::{BodyManagement, MethodReferenceParent},
-        signature::ParameterType,
-    },
+    resolved::{ResolvedDebug, members::MethodReferenceParent, signature::ParameterType},
 };
 use scroll::{Pread, Pwrite, ctx::TryFromCtx};
 use scroll_buffer::DynamicBuffer;
@@ -309,17 +305,7 @@ public static class Probe
         assert_decoded(&Resolution::parse(&bytes, ReadOptions::new().with_lazy_method_bodies(lazy)).unwrap());
     }
 
-    let mut res = Resolution::parse(&bytes, ReadOptions::new()).unwrap();
-    // The reader reports managed methods as `Unmanaged`, which the writer then emits as the
-    // unmanaged flag. State the intended value so that the rewritten methods can run.
-    let methods: Vec<_> = res
-        .enumerate_type_definitions()
-        .flat_map(|(t, _)| res.enumerate_methods(t))
-        .map(|(index, _)| index)
-        .collect();
-    for index in methods {
-        res[index].body_management = BodyManagement::Managed;
-    }
+    let res = Resolution::parse(&bytes, ReadOptions::new()).unwrap();
     let rewritten = res
         .write(WriteOptions {
             is_32_bit: false,

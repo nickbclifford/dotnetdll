@@ -1107,8 +1107,8 @@ fn decode_methods<'a>(
                     },
                     name,
                     body_management: match m.impl_flags & 0x4 {
-                        0x0 => BodyManagement::Unmanaged,
-                        0x4 => BodyManagement::Managed,
+                        0x0 => BodyManagement::Managed,
+                        0x4 => BodyManagement::Unmanaged,
                         _ => {
                             // Invariant: `m.impl_flags & 0x4` can only yield 0x0 or 0x4.
                             debug_assert!(false, "unreachable method body-management flags");

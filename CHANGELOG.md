@@ -36,6 +36,15 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - **Breaking:** `binary::heap::Reader` and `binary::heap::Writer` are sealed and
   cannot be implemented outside the crate. Calling them is unaffected.
 
+### Fixed
+
+- **Breaking:** the reader sets `Method::body_management` to `Managed` when the
+  `Unmanaged` implementation flag (0x0004) is clear and to `Unmanaged` when it is
+  set, as ECMA-335 II.23.1.11 defines. Earlier versions returned the opposite value
+  for every method. The writer was already correct, so reading an assembly and
+  writing it back marked its managed methods as unmanaged, and .NET refused to run
+  them. Remove any code that compensates for the inverted value.
+
 ## [0.5.2] - 2026-12-27
 
 ### Added
