@@ -6,7 +6,29 @@ use crate::{
 use scroll::{Error as ScrollError, Pread, Pwrite, ctx::StrCtx};
 use std::collections::HashMap;
 
-// TODO: seal these traits
+/// Keeps [`Reader`] and [`Writer`] limited to the four ECMA-335 heaps defined in this module.
+///
+/// ```compile_fail,E0277
+/// struct CustomHeap;
+///
+/// impl dotnetdll::binary::heap::Writer for CustomHeap {
+///     type Index = usize;
+///     type Value = str;
+///
+///     fn new() -> Self {
+///         CustomHeap
+///     }
+///     fn write(&mut self, _: &str) -> Result<usize, dotnetdll::dll::DLLError> {
+///         Ok(0)
+///     }
+///     fn into_vec(self) -> Vec<u8> {
+///         vec![]
+///     }
+/// }
+/// ```
+mod sealed {
+    pub trait Sealed {}
+}
 
 /// Read-side abstraction over one metadata heap stream.
 ///
@@ -14,7 +36,10 @@ use std::collections::HashMap;
 /// `#GUID`, or `#US`) using that heap's index type and binary format.
 ///
 /// See ECMA-335, II.24.2.3, II.24.2.4, and II.24.2.5.
-pub trait Reader<'a> {
+///
+/// This trait is sealed: the metadata heaps are fixed by the standard, so only the readers in this
+/// module implement it.
+pub trait Reader<'a>: sealed::Sealed {
     /// Heap index type used by this reader.
     type Index;
     /// Value returned for an index lookup.
@@ -42,6 +67,8 @@ macro_rules! heap_reader {
         pub struct $name<'a> {
             bytes: &'a [u8],
         }
+
+        impl sealed::Sealed for $name<'_> {}
 
         impl<'a> Reader<'a> for $name<'a> {
             type Index = $index;
@@ -182,7 +209,9 @@ fn write_bytes(bytes: &[u8]) -> scroll::Result<Vec<u8>> {
 ///
 /// In this crate, these writers are constructed by [`crate::resolution::write`] while emitting a
 /// [`crate::resolution::Resolution`].
-pub trait Writer {
+///
+/// This trait is sealed: only the writers in this module implement it.
+pub trait Writer: sealed::Sealed {
     /// Heap index type produced by this writer.
     type Index;
     /// Value type accepted by this writer.
@@ -209,6 +238,8 @@ macro_rules! heap_writer {
             buffer: Vec<u8>,
             index_cache: HashMap<u64, <Self as Writer>::Index>,
         }
+
+        impl sealed::Sealed for $name {}
 
         impl Writer for $name {
             type Index = $index;
