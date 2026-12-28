@@ -77,6 +77,10 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - A type that extends or implements a generic instantiation, such as `IEnumerable<int>`,
   can be written. It used to fail with "attempted to use type of unknown value kind
   inside a signature".
+- Types that have no methods, or only property and event accessors, no longer break the
+  method lists around them. Their `MethodList` was always 1, so the previous type lost its
+  methods and most such modules, including any with an enum after a class, could not
+  be read back.
 
 ## [0.5.2] - 2026-12-27
 

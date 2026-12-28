@@ -147,3 +147,27 @@ fn generic_base_types_and_interfaces_can_be_written() {
     res[derived].add_implementation(TypeSource::generic(interface, vec![ctype! { string }]));
     assert_round_trips(&res);
 }
+
+#[test]
+fn types_without_methods_do_not_take_methods_from_other_types() {
+    let (mut res, _) = module();
+    let mut push = |name, methods: &[&'static str], getter: Option<&'static str>| {
+        let ty = res.push_type_definition(TypeDefinition::new(None, name));
+        for name in methods {
+            res.push_method(ty, method(name));
+        }
+        if let Some(getter) = getter {
+            let property = res.push_property(ty, Property::new(true, "Value", Parameter::value(ctype! { int })));
+            res.set_property_getter(property, method(getter));
+        }
+    };
+    push("First", &["A", "B"], None);
+    push("Empty", &[], None);
+    push("OnlyAccessors", &[], Some("get_Value"));
+    push("Last", &["C"], None);
+    push("EmptyAtTheEnd", &[], None);
+
+    let bytes = assert_round_trips(&res);
+    let lists: Vec<_> = tables(&bytes).type_def.iter().map(|t| t.method_list.0).collect();
+    assert_eq!(lists, [1, 1, 3, 3, 4, 5]);
+}

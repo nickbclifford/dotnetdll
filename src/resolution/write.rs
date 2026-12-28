@@ -604,15 +604,10 @@ pub(crate) fn write_impl(res: &Resolution, opts: Options) -> Result<Vec<u8>> {
                 Some(t) => convert::write::source_index(Some(ValueKind::Class), t, build_ctx!())?,
                 None => index::TypeDefOrRef::Null,
             },
-            // for some reason, things break if I use 0 for null index instead of 1
-            // doesn't make any sense, but ildasm fully crashes otherwise
+            // A type's members end where those of the next type start, so a type without any still
+            // needs the row that its first one would have (ECMA-335, II.22.37).
             field_list: (tables.field.len() + 1).into(),
-            method_list: if t.methods.is_empty() {
-                1
-            } else {
-                tables.method_def.len() + 1
-            }
-            .into(),
+            method_list: (tables.method_def.len() + 1).into(),
         });
 
         build_generic!(t.generic_parameters, TypeDef(idx + 1));
