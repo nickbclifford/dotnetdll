@@ -6,6 +6,7 @@ use scroll::{Pread, ctx::TryFromCtx};
 use crate::{
     binary::{
         heap::{BlobReader, Reader, UserStringReader},
+        il,
         metadata::{
             index::{Blob as BlobIndex, Token, TokenTarget},
             table::{Kind, MethodSpec, StandAloneSig, TypeSpec},
@@ -468,19 +469,11 @@ pub(crate) fn decode_body_with_ctx(
 
     let raw_instrs = raw_body.body;
 
-    let mut init_offset = 0;
-    let instr_offsets: Vec<_> = raw_instrs
-        .iter()
-        .map(|i| {
-            let o = init_offset;
-            init_offset += i.bytesize();
-            o
-        })
-        .collect();
+    let offsets = body::InstructionOffsets::from_sizes(raw_instrs.iter().map(il::Instruction::bytesize));
 
     macro_rules! get_offset {
         ($byte:expr, $name:literal) => {{
-            if instr_offsets.is_empty() {
+            if raw_instrs.is_empty() {
                 return Err(ResolveError::IndexOutOfRange {
                     kind: "instruction offset",
                     index: $byte as usize,
@@ -488,16 +481,16 @@ pub(crate) fn decode_body_with_ctx(
                 }
                 .into());
             }
-            if $byte as usize == init_offset {
-                instr_offsets.len()
+            if $byte as usize == offsets.code_size() {
+                raw_instrs.len()
             } else {
-                instr_offsets.iter().position(|&i| i == $byte as usize).ok_or_else(|| {
-                    ResolveError::IndexOutOfRange {
+                offsets
+                    .index_at($byte as usize)
+                    .ok_or_else(|| ResolveError::IndexOutOfRange {
                         kind: $name,
                         index: $byte as usize,
-                        max: init_offset,
-                    }
-                })?
+                        max: offsets.code_size(),
+                    })?
             }
         }};
     }
@@ -546,13 +539,14 @@ pub(crate) fn decode_body_with_ctx(
 
     let mut instrs = Vec::with_capacity(raw_instrs.len());
     for (idx, i) in raw_instrs.into_iter().enumerate() {
-        instrs.push(convert::read::instruction(i, idx, &instr_offsets, ctx, m_ctx)?);
+        instrs.push(convert::read::instruction(i, idx, &offsets, ctx, m_ctx)?);
     }
 
     Ok(body::Method {
         header,
         instructions: instrs,
         data_sections,
+        decoded_offsets: Some(offsets),
     })
 }
 

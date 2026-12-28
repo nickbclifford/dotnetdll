@@ -35,7 +35,7 @@ impl Default for Header {
     }
 }
 
-/// A decoded managed method body.
+/// A managed method body.
 ///
 /// This is the high-level representation stored in
 /// [`crate::resolved::members::Method::body`]. That field is typically `None` for abstract
@@ -50,6 +50,19 @@ pub struct Method {
     pub instructions: Vec<Instruction>,
     /// Additional method data sections (for example, exception handlers).
     pub data_sections: Vec<DataSection>,
+    /// Where the instructions were in the image this body was read from.
+    ///
+    /// `None` for a body built in memory, which has no byte offsets until it is written. The
+    /// reader always sets `Some`, including for an empty body.
+    ///
+    /// The offsets describe [`Self::instructions`] as decoded and do not follow edits to it.
+    /// Set this to `None` after changing the instruction list, including when a new body takes
+    /// its remaining fields from a decoded one with `..`.
+    ///
+    /// Writing ignores this field. The writer lays out the instructions itself and chooses its own
+    /// short or long encodings, so offsets can differ even when a body is written back unedited.
+    /// Parse the written image to get its offsets.
+    pub decoded_offsets: Option<InstructionOffsets>,
 }
 impl Method {
     /// Creates a method body with no locals and default [`Header`] settings.
@@ -69,6 +82,90 @@ impl Method {
         m.header.local_variables = locals;
         m.header.initialize_locals = true;
         m
+    }
+}
+
+/// Byte offsets of the instructions in a decoded method body.
+///
+/// Offsets count from the first byte of IL, after the method header, as in stack traces, PDB
+/// sequence points and the clauses in [`crate::binary::method::Exception`]. Only the reader creates
+/// this type; see [`Method::decoded_offsets`].
+///
+/// # Examples
+///
+/// ```rust
+/// use dotnetdll::prelude::*;
+///
+/// # fn main() -> Result<(), DLLError> {
+/// # let mut res = Resolution::new(Module::new("example.dll"));
+/// # let class = res.push_type_definition(TypeDefinition::new(None, "Example"));
+/// # let method = res.push_method(
+/// #     class,
+/// #     Method::new(
+/// #         Accessibility::Public,
+/// #         msig! { static int () },
+/// #         "Answer",
+/// #         Some(body::Method::new(asm! { LoadConstantInt32 42; Return; })),
+/// #     ),
+/// # );
+/// # let bytes = res.write(WriteOptions::default())?;
+/// # let res = Resolution::parse(&bytes, ReadOptions::default())?;
+/// // ldc.i4.s 42; ret
+/// let body = res.method_body(method)?;
+/// let offsets = body.decoded_offsets.as_ref().unwrap();
+/// assert_eq!(offsets.as_slice(), [0, 2]);
+/// assert_eq!(offsets.index_at(2), Some(1));
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstructionOffsets {
+    // Strictly increasing, since every instruction takes at least one byte.
+    starts: Vec<usize>,
+    code_size: usize,
+}
+impl InstructionOffsets {
+    /// Lays instructions of the given sizes end to end.
+    pub(crate) fn from_sizes(sizes: impl IntoIterator<Item = usize>) -> Self {
+        let mut code_size = 0;
+        let starts = sizes
+            .into_iter()
+            .map(|size| {
+                let start = code_size;
+                code_size += size;
+                start
+            })
+            .collect();
+        Self { starts, code_size }
+    }
+
+    /// Returns the byte offset of the instruction at `index`, or `None` if there is no such
+    /// instruction.
+    ///
+    /// The offset of a prefixed instruction is that of its first prefix.
+    pub fn get(&self, index: usize) -> Option<usize> {
+        self.starts.get(index).copied()
+    }
+
+    /// Returns the index of the instruction that starts at `offset`.
+    ///
+    /// Returns `None` for an offset inside an instruction, including the opcode after a prefix, and
+    /// for the end of the code.
+    pub fn index_at(&self, offset: usize) -> Option<usize> {
+        self.starts.binary_search(&offset).ok()
+    }
+
+    /// Returns the byte offset of every instruction, in the order of [`Method::instructions`].
+    pub fn as_slice(&self) -> &[usize] {
+        &self.starts
+    }
+
+    /// Returns the size of the IL in bytes.
+    ///
+    /// This is the byte offset of the end of an [`Exception`] region that runs to the end of the
+    /// method, where the region's end index equals the number of instructions.
+    pub fn code_size(&self) -> usize {
+        self.code_size
     }
 }
 

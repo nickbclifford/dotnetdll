@@ -456,7 +456,7 @@ fn field_source(tok: Token, ctx: &MethodContext) -> Result<FieldSource> {
 pub fn instruction<'r>(
     instruction: il::Instruction,
     index: usize,
-    all_offsets: &'r [usize],
+    offsets: &resolved::body::InstructionOffsets,
     ctx: &Context<'r, '_>,
     m_ctx: &MethodContext<'r>,
 ) -> Result<resolved::il::Instruction> {
@@ -694,7 +694,7 @@ pub fn instruction<'r>(
         };
     }
 
-    let offset = all_offsets[index];
+    let offset = offsets.as_slice()[index];
     let bytesize = instruction.bytesize();
 
     let convert_offset = |i: i32| -> Result<usize> {
@@ -705,9 +705,8 @@ pub fn instruction<'r>(
                 context: "instruction branch target offset arithmetic",
             })?;
 
-        all_offsets
-            .iter()
-            .position(|&o| o == target)
+        offsets
+            .index_at(target)
             .ok_or(ParseError::BadStructure("invalid instruction branch target offset").into())
     };
 
