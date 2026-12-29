@@ -9,6 +9,8 @@ While the crate is pre-1.0, the public API may change between minor versions.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 
 ### Added
@@ -84,7 +86,7 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
 - A long run of instruction prefixes in a method body no longer overflows the stack
   and aborts the process. ECMA-335 III.2 defines six prefixes and no instruction
   takes one twice, so decoding returns an error at the seventh. `dotnetdll-macros`
-  generates this parser and must be released with the fix before dotnetdll 0.6.0.
+  generates this parser; the fix is in `dotnetdll-macros` 0.2.3, which this version requires.
 - Writing a body whose exception regions or filter start lie outside its
   instructions returns `ResolveError::IndexOutOfRange` instead of panicking. A region
   may still end at the instruction count.
@@ -142,7 +144,7 @@ See the [0.6 migration guide](docs/migration-0.6.md) for before-and-after code.
   `ResolveError::IndexOutOfRange`. It used to panic in debug builds and could return a region
   with a length near `usize::MAX` in release builds.
 - Decoding a `switch` allocates its table only if the table fits in the remaining bytes. A
-  malformed count could request up to 16 GiB. This fix is in `dotnetdll-macros` too.
+  malformed count could request up to 16 GiB. This fix is in `dotnetdll-macros` 0.2.3 too.
 - Truncated field, local variable and marshalling signatures return an error instead of
   panicking.
 - Row counts of metadata tables and element counts of property, local variable, generic method
@@ -297,7 +299,8 @@ resolved field types and input lifetimes are unchanged. See the
   above. See the migration guide in the `DLLError` documentation for the mapping
   from the old variants. Code that only stringifies errors needs no changes.
 
-[Unreleased]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/nickbclifford/dotnetdll/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/nickbclifford/dotnetdll/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nickbclifford/dotnetdll/compare/v0.4.0...v0.5.0

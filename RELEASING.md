@@ -6,13 +6,13 @@ has changed since its last release, publish it first, and then raise the
 higher requirement, a user's lockfile can keep the old macros. Do not publish the
 example or research packages.
 
-This applies to dotnetdll 0.6.0. The IL parser that `dotnetdll-macros` generates has
-two fixes that are not in the published 0.2.2: a limit on instruction prefixes and a
-limit on the allocation for a `switch` table.
+dotnetdll 0.6.0 was released this way. The IL parser that `dotnetdll-macros` generates
+gained two fixes after 0.2.2, a limit on instruction prefixes and a limit on the
+allocation for a `switch` table, so 0.2.3 was published first and 0.6.0 requires it.
 
 1. Release `dotnetdll-macros` with a new patch version.
 2. Set the root requirement to that version and update both lockfiles.
-3. Release dotnetdll 0.6.0.
+3. Release dotnetdll.
 
 ## Prepare the release commit
 
@@ -80,15 +80,17 @@ These commands write to GitHub or crates.io; run them when the release is
 authorized. Merge the tested branch after all CI jobs pass, then use a clean
 checkout of the resulting main commit. Do not amend the release after publishing.
 
-For 0.5.0, the package version is already set in the release commit. Review the
-`cargo release` dry run first, then execute it when publishing is authorized:
+The package versions are already set in the release commit. Review each
+`cargo release` dry run first, then execute it when publishing is authorized.
+Publish `dotnetdll-macros` first when its version changed, without a tag of its own:
 
 ```bash
 git switch main
 git pull --ff-only origin main
-cargo +1.85.1 release -p dotnetdll 0.5.0
-cargo +1.85.1 release -p dotnetdll 0.5.0 --execute
-gh release create v0.5.0 --verify-tag --title "dotnetdll 0.5.0" --notes-file docs/releases/0.5.0.md
+cargo +1.85.1 publish --locked -p dotnetdll-macros
+cargo +1.85.1 release -p dotnetdll 0.6.0
+cargo +1.85.1 release -p dotnetdll 0.6.0 --execute
+gh release create v0.6.0 --verify-tag --title "dotnetdll 0.6.0" --notes-file docs/releases/0.6.0.md
 ```
 
 Verify the crates.io version and docs.rs build after publishing. Cargo uploads
